@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identity FaceApp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product mock-up, calm and exact
+   IDEA a shipped iOS security app beside the Mac it guards
+   PICTURE the iPhone frame and the MacBook screen, both live, reacting to each other
+   COLOUR page stone/graphite; app near-black with blue accent, green safe, red intruder
+   TYPE Inter Tight titles + Inter UI
+   LAYOUT laptop: phone left, Mac and controls right; phone: title, phone, Mac, controls */
+:root{color-scheme:light dark;--bg:light-dark(#e8e6e1,#121315);--ink:light-dark(#16171a,#ecedef);--mut:light-dark(#5d6068,#9a9ea7);--line:light-dark(#d2cfc8,#2a2c31);
+--a-bg:#0b0c0f;--a-card:#17191e;--a-card2:#1f2228;--a-line:#2a2d35;--a-ink:#f2f3f5;--a-mut:#959ba7;--blue:#4f8cff;--green:#30d158;--red:#ff453a;--amber:#ffd60a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(24px,4vw,48px) max(4vw,16px)}
+h1{font:700 clamp(32px,4vw,46px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.lead{color:var(--mut);margin:0 0 28px;max-width:60ch}
+.stage{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}.phone{margin:0 auto}}
+.i{flex:none;display:block}
+/* phone */
+.phone{width:100%;max-width:370px;aspect-ratio:370/760;background:#050506;border-radius:54px;padding:12px;box-shadow:0 0 0 2px #3a3c42,0 30px 60px -30px rgba(0,0,0,.5);position:relative}
+.scr{position:relative;height:100%;border-radius:43px;overflow:hidden;background:var(--a-bg);color:var(--a-ink);font-size:15px;display:flex;flex-direction:column}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:14px 28px 6px;font-weight:600;font-size:14px;flex:none}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:104px;height:30px;background:#000;border-radius:20px;z-index:5}
+.sbr{display:flex;gap:5px;align-items:center}
+.view{flex:1;overflow-y:auto;padding:8px 18px 18px;scrollbar-width:none}
+.view::-webkit-scrollbar{display:none}
+.tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--a-line);background:rgba(18,19,23,.96);padding:8px 6px 22px}
+.tab{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--a-mut);min-height:44px}
+.tab.on{color:var(--blue)}
+.hdr{display:flex;justify-content:space-between;align-items:center;margin:6px 0 14px}
+.hdr h2,.sub h2{font:700 28px/1.1 "Inter Tight",Inter,sans-serif;margin:0;letter-spacing:-.02em}
+.m{color:var(--a-mut);font-size:13px;margin:0}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:600;background:#2b3a5c;color:#cfe0ff;flex:none}
+.card{background:var(--a-card);border-radius:18px;padding:14px;margin-bottom:12px}
+.status{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#123524,#17191e 70%)}
+.status.bad{background:linear-gradient(135deg,#4a1512,#17191e 70%)}
+.status .ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(48,209,88,.16);color:var(--green);flex:none}
+.status.bad .ico{background:rgba(255,69,58,.18);color:var(--red)}
+.status b{display:block;font-size:16px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px}
+.bad .dot{background:var(--red)}
+.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.tile{background:var(--a-card);border:0;border-radius:18px;padding:14px;text-align:left;display:flex;flex-direction:column;gap:10px;min-height:112px}
+.tile .ti{width:38px;height:38px;border-radius:12px;display:grid;place-items:center}
+.tile b{font-size:15px}.tile span{font-size:12px;color:var(--a-mut);line-height:1.3}
+h3{font-size:13px;color:var(--a-mut);font-weight:600;margin:16px 4px 8px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--a-line)}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1}
+.row small{display:block;color:var(--a-mut);font-size:12px}
+.amt{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.pill{font-size:11px;padding:3px 8px;border-radius:20px;white-space:nowrap}
+.ok{background:rgba(48,209,88,.15);color:var(--green)}.bad2{background:rgba(255,69,58,.16);color:var(--red)}
+.sub .back{background:none;border:0;color:var(--blue);display:flex;align-items:center;gap:2px;padding:6px 0;margin:2px 0 6px;min-height:36px}
+.tg{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--a-line)}
+.tg:last-child{border-bottom:0}
+.sw{width:51px;height:31px;border-radius:20px;background:#3a3d45;border:0;position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw.on{background:var(--green)}.sw.on::after{transform:translateX(20px)}
+.btn{width:100%;border:0;border-radius:14px;padding:14px;font-weight:600;min-height:48px;display:flex;justify-content:center;align-items:center;gap:8px}
+.bb{background:var(--blue);color:#fff}.br{background:var(--red);color:#fff}.bg{background:var(--a-card2);color:var(--a-ink)}
+.shot{border-radius:12px;overflow:hidden;line-height:0;position:relative}
+.live{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 8px;border-radius:10px;line-height:1.4}
+.bar{height:8px;border-radius:6px;background:var(--a-card2);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;border-radius:6px}
+textarea,input{width:100%;background:var(--a-card2);border:1px solid var(--a-line);border-radius:12px;color:var(--a-ink);font:16px Inter,sans-serif;padding:12px}
+textarea{min-height:96px;resize:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}
+.chip{background:var(--a-card2);border:0;border-radius:20px;padding:8px 12px;font-size:13px;min-height:36px}
+.chip.on{background:var(--blue);color:#fff}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.photos div{border-radius:10px;overflow:hidden;line-height:0}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal .h{font-size:11px;color:var(--a-mut);padding:4px 0}
+.d{background:none;border:0;border-radius:12px;padding:6px 0 8px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:44px}
+.d i{width:6px;height:6px;border-radius:50%}
+.d.sel{background:var(--blue);color:#fff}.d.fut{color:#4c5059}
+.tl{position:relative;padding-left:18px}
+.tl .ev{position:relative;padding:0 0 14px}
+.tl .ev::before{content:"";position:absolute;left:-14px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.tl .ev.r::before{background:var(--red)}.tl .ev.g::before{background:var(--green)}
+.tl::before{content:"";position:absolute;left:7px;top:8px;bottom:14px;width:1px;background:var(--a-line)}
+.tl b{font-weight:500}.tl small{color:var(--a-mut);display:block;font-size:12px}
+.bal{background:linear-gradient(140deg,#1d3b8f,#0f1a3a);border-radius:20px;padding:16px;margin-bottom:12px}
+.bal p{margin:0;color:#b9c9f5;font-size:13px}.bal strong{font:700 32px/1.15 "Inter Tight",sans-serif;display:block;margin:4px 0 12px;font-variant-numeric:tabular-nums}
+.io{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.io div{background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;font-size:12px;color:#c9d5f7}
+.io b{display:block;color:#fff;font-size:15px;font-variant-numeric:tabular-nums}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--a-card);border-radius:12px;padding:3px;margin:4px 0 12px}
+.seg button{border:0;background:none;border-radius:10px;padding:8px 0;font-size:13px;color:var(--a-mut);min-height:36px}
+.seg button.on{background:var(--a-card2);color:var(--a-ink)}
+.acc{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px 12px;padding:0 18px;scrollbar-width:none}
+.acc::-webkit-scrollbar{display:none}
+.acc div{flex:0 0 150px;scroll-snap-align:start;border-radius:16px;padding:12px;font-size:12px;color:var(--a-mut);background:var(--a-card)}
+.acc b{display:block;color:var(--a-ink);font-size:16px;margin-top:6px;font-variant-numeric:tabular-nums}
+.io2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.io2 div{background:var(--a-card);border-radius:16px;padding:12px;font-size:12px;color:var(--a-mut)}
+.io2 b{display:block;color:var(--a-ink);font-size:16px;margin-top:6px;font-variant-numeric:tabular-nums}
+.io2 small{display:block;margin-top:4px}
+.flowacc{display:flex;align-items:center;gap:8px;margin:4px 0 14px;font-size:13px}
+.flowacc div{flex:1;background:var(--a-card2);border-radius:12px;padding:10px}
+.flowacc b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.ci{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;font-size:13px;font-weight:700}
+.banner{position:absolute;left:10px;right:10px;top:50px;z-index:6;background:rgba(40,42,48,.97);border-radius:20px;padding:12px;display:flex;gap:10px;align-items:center;border:0;text-align:left;color:var(--a-ink);box-shadow:0 10px 30px rgba(0,0,0,.5);animation:drop .35s ease-out}
+.banner .ci{background:var(--red);color:#fff}
+.banner small{display:block;color:var(--a-mut);font-size:12px}
+@keyframes drop{from{transform:translateY(-120%)}to{transform:none}}
+.sheet{position:absolute;inset:0;z-index:7;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.sheet>div{background:var(--a-card);border-radius:26px 26px 0 0;padding:18px 18px 30px;width:100%;max-height:88%;overflow-y:auto}
+.grab{width:38px;height:5px;border-radius:3px;background:#444851;margin:0 auto 14px}
+.sheet h4{font:700 20px/1.2 "Inter Tight",sans-serif;margin:0 0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.toast{position:absolute;left:16px;right:16px;bottom:96px;z-index:8;background:#2c2f36;border-radius:14px;padding:11px 14px;font-size:13px;animation:drop .3s ease-out}
+/* mac */
+.side{display:flex;flex-direction:column;gap:18px}
+.mac{width:100%}
+.lid{background:#0d0d0f;border-radius:18px 18px 6px 6px;padding:clamp(8px,1.4vw,14px);box-shadow:0 0 0 2px #45474d}
+.ms{position:relative;aspect-ratio:16/10;border-radius:6px;overflow:hidden;background:#000}
+.ms>svg{position:absolute;inset:0;width:100%;height:100%}
+.base{height:14px;margin:0 -5%;background:linear-gradient(#c9cbd0,#8e9198);border-radius:0 0 14px 14px;position:relative}
+.base::before{content:"";position:absolute;left:42%;right:42%;top:0;height:5px;background:#7b7e85;border-radius:0 0 6px 6px}
+.ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#fff;padding:12px}
+.ov.lock{background:rgba(6,7,9,.96)}
+.ov.scan{background:rgba(6,7,9,.7)}
+.ov h5{font:600 clamp(15px,2vw,22px)/1.2 "Inter Tight",sans-serif;margin:10px 0 4px}
+.ov p{margin:0;font-size:clamp(12px,1.3vw,14px);color:#b3b8c2;max-width:36ch}
+.ring{width:clamp(56px,8vw,86px);height:clamp(56px,8vw,86px);border-radius:24px;border:2px solid var(--blue);position:relative;overflow:hidden;margin:0 auto;display:grid;place-items:center;color:var(--blue)}
+.ring::after{content:"";position:absolute;left:0;right:0;height:2px;background:var(--blue);box-shadow:0 0 12px var(--blue);animation:scan 1.1s ease-in-out infinite alternate}
+@keyframes scan{from{top:8%}to{top:90%}}
+.camon{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:6px;height:6px;border-radius:50%;background:var(--green)}
+.hud{position:absolute;top:9%;right:2%;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.hud span{background:rgba(20,21,25,.85);color:#fff;font-size:clamp(10px,1.1vw,12px);padding:3px 8px;border-radius:8px;display:flex;gap:4px;align-items:center}
+.mmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(245,245,247,.97);color:#111;border-radius:14px;padding:14px 16px;width:min(78%,340px);box-shadow:0 20px 40px rgba(0,0,0,.4);text-align:left}
+.mmsg small{color:#666;display:block;font-size:12px}
+.mmsg p{margin:6px 0 10px;font-size:14px;line-height:1.35}
+.mmsg button{border:0;background:#0a7aff;color:#fff;border-radius:8px;padding:6px 14px;font-size:13px;float:right;min-height:32px}
+.ctl{background:light-dark(#fff,#1b1c1f);border:1px solid var(--line);border-radius:18px;padding:18px}
+.ctl h2{font:600 18px/1.2 "Inter Tight",sans-serif;margin:0 0 4px}
+.ctl p{margin:0 0 14px;color:var(--mut);font-size:14px}
+.cb{display:flex;flex-wrap:wrap;gap:8px}
+.cb button{border:1px solid var(--line);background:light-dark(#f4f3f0,#25262a);border-radius:12px;padding:10px 14px;min-height:44px;font-weight:500;font-size:14px}
+.cb .red{background:#d93a30;border-color:#d93a30;color:#fff}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.flow li{border-top:2px solid var(--ink);padding-top:8px;font-size:14px;color:var(--mut)}
+.flow b{color:var(--ink);display:block;font-size:15px}
+.note{font-size:13px;color:var(--mut);margin-top:22px}
+@media(prefers-reduced-motion:reduce){.ring::after,.banner,.toast{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Identity FaceApp</h1>
+<p class="lead">Prototipo visual: la app del iPhone y lo que pasa en tu Mac. Toca las pantallas y usa los botones para simular quién entra.</p>
+<div class="stage">
+  <div class="phone"><div class="scr" id="scr"></div></div>
+  <div class="side">
+    <div class="mac"><div class="lid"><div class="ms" id="mac"></div></div><div class="base"></div></div>
+    <div class="ctl">
+      <h2>Simular un inicio de sesión</h2>
+      <p>Así reacciona la Mac después de que alguien pone la contraseña.</p>
+      <div class="cb">
+        <button id="simX" class="red">Entra alguien desconocido</button>
+        <button id="simJ">Entra Javier</button>
+        <button id="simF">Entra Mamá (familia)</button>
+        <button id="reset">Reiniciar</button>
+      </div>
+    </div>
+    <ol class="flow">
+      <li><b>Contraseña</b>La Mac pide la contraseña normal de macOS.</li>
+      <li><b>Foto y análisis</b>Al entrar toma una foto y compara el rostro con Dueño y Familia.</li>
+      <li><b>Bloqueo y alerta</b>Si no coincide, bloquea apps, archivos, atajos y notificaciones, y te avisa.</li>
+      <li><b>Tú decides</b>Aceptas o rechazas desde el iPhone; al aceptar, la foto va a la papelera.</li>
+    </ol>
+  </div>
+</div>
+<p class="note">Todos los nombres, montos y fotos son de ejemplo. Las fotos son siluetas dibujadas.</p>
+</div>
+<script>
+{
+const ic={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+face:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9v1M15 9v1M12 9v4h-1M9 16c1.6 1.3 4.4 1.3 6 0"/>',
+cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+bank:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+pulse:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',
+cam:'<path d="M3 8a1 1 0 0 1 1-1h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+check:'<path d="M5 12l5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',back:'<path d="M15 5l-7 7 7 7"/>',chev:'<path d="M9 5l7 7-7 7"/>',
+shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+alert:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16v.5"/>',
+trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+folder:'<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+key:'<rect x="3" y="7" width="18" height="11" rx="2"/><path d="M7 11h1M11 11h1M15 11h1M8 15h8"/>',
+bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4"/>'};
+const I=(n,s=22)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic[n]}</svg>`;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const Q=n=>'Q '+n.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+let uid=0;
+const person=(kind)=>{const id='p'+(uid++);const skin=kind==='x'?'#8a6a55':'#b98d6e',hair=kind==='x'?'#2a2a2e':'#1b1510',shirt=kind==='x'?'#5a3d3a':'#2f4b7c';
+return `<svg viewBox="0 0 120 120" width="100%" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${kind==='x'?'#3b3236':'#3a4457'}"/><stop offset="1" stop-color="${kind==='x'?'#1b1719':'#1a1f2a'}"/></linearGradient></defs><rect width="120" height="120" fill="url(#${id})"/><rect x="78" y="10" width="30" height="40" rx="3" fill="rgba(255,255,255,.06)"/><path d="M18 120c4-26 20-36 42-36s38 10 42 36z" fill="${shirt}"/><rect x="52" y="70" width="16" height="16" rx="6" fill="${skin}" opacity=".85"/><ellipse cx="60" cy="54" rx="20" ry="24" fill="${skin}"/><path d="M39 52c0-18 9-26 21-26s22 8 21 26c-4-9-11-12-21-12s-17 3-21 12z" fill="${hair}"/>${kind==='x'?'<path d="M40 46c6-4 34-4 40 0l-2 6H42z" fill="#111" opacity=".85"/>':''}</svg>`};
+const desk=(dim)=>{const id='w'+(uid++);return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d4f86"/><stop offset=".55" stop-color="#d8774b"/><stop offset="1" stop-color="#2c3550"/></linearGradient></defs><rect width="320" height="200" fill="url(#${id})"/><path d="M0 150l40-10 50 14 60-18 70 16 50-12 50 10v50H0z" fill="#1f2840" opacity=".7"/><rect width="320" height="9" fill="rgba(20,20,24,.55)"/><text x="8" y="7" font-size="5.5" fill="#fff" font-family="Inter">  Xcode   Archivo   Edición</text>
+<g opacity="${dim?'.35':'1'}"><rect x="22" y="22" width="170" height="118" rx="5" fill="#1e1f24"/><rect x="22" y="22" width="170" height="11" rx="5" fill="#2b2c32"/><circle cx="29" cy="27.5" r="2" fill="#ff5f57"/><circle cx="35" cy="27.5" r="2" fill="#febc2e"/><circle cx="41" cy="27.5" r="2" fill="#28c840"/>${[0,1,2,3,4,5,6,7,8,9].map(i=>`<rect x="${34+(i%3)*6}" y="${40+i*9}" width="${40+((i*37)%90)}" height="3.5" rx="1.5" fill="${['#ff7ab2','#6bdfff','#dabaff','#acf2e4'][i%4]}" opacity=".85"/>`).join('')}
+<rect x="170" y="48" width="128" height="96" rx="5" fill="#f5f5f7"/><rect x="170" y="48" width="128" height="11" rx="5" fill="#e3e3e6"/><rect x="180" y="66" width="108" height="30" rx="3" fill="#d9e4ff"/><rect x="180" y="102" width="70" height="4" rx="2" fill="#c7c7cc"/><rect x="180" y="110" width="96" height="4" rx="2" fill="#c7c7cc"/><rect x="180" y="118" width="84" height="4" rx="2" fill="#c7c7cc"/></g>
+<rect x="82" y="182" width="156" height="15" rx="5" fill="rgba(255,255,255,.28)"/>${['#2f9bff','#ff3b30','#34c759','#ffcc00','#5856d6','#ff9500','#1c1c1e','#30b0c7','#8e8e93'].map((c,i)=>`<rect x="${87+i*16.5}" y="184.5" width="11" height="10" rx="2.5" fill="${c}"/>`).join('')}</svg>`};
+const fam=[{n:'Mamá',r:'Familia',f:6,c:'#ff9f0a'},{n:'Papá',r:'Familia',f:5,c:'#64d2ff'},{n:'Sofía',r:'Hermana',f:4,c:'#ff6482'}];
+const cats=[{n:'Comida',v:940,c:'#ff9f0a'},{n:'Compras',v:429.75,c:'#64d2ff'},{n:'Transporte',v:420,c:'#30d158'},{n:'Entretenimiento',v:310,c:'#ff6482'},{n:'Suscripciones',v:285,c:'#4f8cff'}];
+const subs=[{n:'Gimnasio',day:1,v:138},{n:'Netflix',day:8,v:85},{n:'Spotify',day:15,v:39},{n:'iCloud+',day:28,v:23}];
+const nextPay=d=>{const left=d>27?d-27:30-27+d;return {txt:d+(d>27?' nov':' dic'),left}};
+const movs=[{n:'Supermercado La Torre',c:'Comida',d:'Hoy · Apple Pay',v:-312.4},{n:'Pago cliente · sitio web',c:'Ingreso',d:'Ayer',v:2500},{n:'Uber',c:'Transporte',d:'Ayer · Apple Pay',v:-42},{n:'Cinépolis',c:'Entretenimiento',d:'24 nov · Apple Pay',v:-95},{n:'Pollo Campero',c:'Comida',d:'23 nov · Apple Pay',v:-68.5},{n:'Spotify',c:'Suscripciones',d:'15 nov',v:-39}];
+const catColor=n=>(cats.find(c=>c.n===n)||{c:'#30d158'}).c;
+const hrs=[0,6.5,7,5,8,4,2,0,7.5,6,8,5.5,7,3,1,6,7,8.5,6,4,2,0,5,7,6.5,8,4.2,0,0,0];
+const S={ah:8450,mo:3120.5,tab:'home',sub:null,mac:'normal',who:'',parts:{apps:false,files:false,atajos:false,notif:false},msg:'',photos:[],day:27,bank:'resumen',sheet:null,banner:false,toast:'',
+log:[{t:'Hoy, 1:33 p.m.',x:'Javier entró',k:'Reconocido'},{t:'19 nov, 9:12 p.m.',x:'Rostro desconocido',k:'Rechazado',bad:1},{t:'18 nov, 7:40 a.m.',x:'Mamá entró',k:'Familia'}]};
+const scr=document.getElementById('scr'),mac=document.getElementById('mac');
+let tt;
+const toast=t=>{S.toast=t;render();clearTimeout(tt);tt=setTimeout(()=>{S.toast='';render()},2600)};
+const tile=(k,ico,c,t,d)=>`<button class="tile" data-sub="${k}"><span class="ti" style="background:${c}22;color:${c}">${I(ico)}</span><b>${t}</b><span>${d}</span></button>`;
+const anyPart=()=>Object.values(S.parts).some(Boolean);
+function home(){const bad=S.mac==='locked';return `<div class="hdr"><div><p class="m">Viernes 27 de noviembre</p><h2>Hola, Javier</h2></div><div class="av">J</div></div>
+<div class="card status ${bad?'bad':''}"><div class="ico">${I(bad?'alert':'shield',26)}</div><div><b>MacBook Pro de Javier</b><p class="m"><span class="dot"></span>${bad?'Bloqueada · esperando tu decisión':anyPart()?'En línea · bloqueo parcial activo':'Protegida · en línea'}</p></div></div>
+<div class="g4">${tile('lock','lock','#ff453a','Bloquear','Apps, archivos y más')}${tile('act','pulse','#30d158','Actividad','Ver la Mac en vivo')}${tile('msg','msg','#4f8cff','Mensaje','Escribir en la pantalla')}${tile('foto','cam','#ff9f0a','Foto','Tomar con la cámara')}</div>
+<h3>Entradas recientes</h3><div class="card" style="padding:2px 14px">${S.log.slice(0,4).map(l=>`<div class="row"><div class="ci" style="background:${l.bad?'rgba(255,69,58,.16)':'rgba(48,209,88,.14)'};color:${l.bad?'var(--red)':'var(--green)'}">${I(l.bad?'x':'check',18)}</div><div class="grow">${esc(l.x)}<small>${esc(l.t)}</small></div><span class="pill ${l.bad?'bad2':'ok'}">${esc(l.k)}</span></div>`).join('')}</div>`}
+const head=t=>`<button class="back" data-back>${I('back',20)}Inicio</button><h2>${t}</h2>`;
+function sub(){const k=S.sub;
+if(k==='lock'){const it=[['apps','apps','Aplicaciones','Nadie puede abrir apps'],['files','folder','Archivos','Finder y carpetas ocultos'],['atajos','key','Atajos','Teclas y Spotlight desactivados'],['notif','bell','Notificaciones','Sin avisos en pantalla']];
+return `<div class="sub">${head('Bloquear')}<p class="m" style="margin:6px 0 14px">Bloquea partes de la Mac sin bloquear toda la computadora.</p><div class="card" style="padding:2px 14px">${it.map(([id,ico,t,d])=>`<div class="tg"><span class="ci" style="background:var(--a-card2)">${I(ico,18)}</span><div class="grow" style="flex:1">${t}<small class="m">${d}</small></div><button class="sw ${S.parts[id]?'on':''}" data-part="${id}" aria-label="${t}" aria-pressed="${S.parts[id]}"></button></div>`).join('')}</div>
+<button class="btn br" data-act="lockall" style="margin-top:6px">${I('lock',18)}${S.mac==='locked'?'Mac bloqueada':'Bloquear toda la Mac'}</button>${S.mac==='locked'?'<button class="btn bg" data-act="accept" style="margin-top:8px">Desbloquear</button>':''}</div>`}
+if(k==='act'){const apps=[['Xcode','3 h 10 min',62,'#4f8cff'],['Safari','1 h 05 min',22,'#30d158'],['WhatsApp','25 min',9,'#30d158'],['Excel','18 min',7,'#30d158']];
+return `<div class="sub">${head('Actividad')}<p class="m" style="margin:6px 0 12px">Lo que está pasando en tu Mac ahora.</p><div class="shot">${desk(false)}<span class="live"><span class="dot"></span>En vivo</span></div>
+<div class="card" style="margin-top:12px"><p class="m">App activa</p><b style="font-size:17px">Xcode · IdentityFaceApp.swift</b></div><h3>Uso de hoy · 4 h 58 min</h3><div class="card">${apps.map(a=>`<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>${a[0]}</span><span class="m">${a[1]}</span></div><div class="bar"><i style="width:${a[2]}%;background:${a[3]}"></i></div></div>`).join('')}</div></div>`}
+if(k==='msg'){const pre=['Ya voy para allá','No toques mi compu 😅','Esta Mac es de Javier. Llámame al 5555-0123'];
+return `<div class="sub">${head('Mensaje')}<p class="m" style="margin:6px 0 12px">Aparece en la pantalla de la Mac al instante.</p><label for="mtxt" class="m" style="display:block;margin-bottom:6px">Mensaje</label><textarea id="mtxt" placeholder="Escribe algo…">${esc(S.draft||'')}</textarea><div class="chips">${pre.map((p,i)=>`<button class="chip" data-pre="${i}">${esc(p)}</button>`).join('')}</div><button class="btn bb" data-act="send">${I('msg',18)}Enviar a la Mac</button></div>`}
+if(k==='foto'){return `<div class="sub">${head('Foto')}<p class="m" style="margin:6px 0 12px">Toma una foto con la cámara de la Mac.</p><div class="shot" style="aspect-ratio:4/3">${S.photos.length?person(S.photos[0].k):`<div style="height:100%;display:grid;place-items:center;background:var(--a-card);color:var(--a-mut);line-height:1.4">${I('cam',36)}</div>`}${S.photos.length?`<span class="live">${esc(S.photos[0].t)}</span>`:''}</div>
+<button class="btn bb" data-act="snap" style="margin-top:12px">${I('cam',18)}Tomar foto ahora</button>${S.photos.length>1?`<h3>Anteriores</h3><div class="photos">${S.photos.slice(1,7).map(p=>`<div>${person(p.k)}</div>`).join('')}</div>`:''}</div>`}}
+function face(){return `<div class="hdr"><div><p class="m">Quién puede entrar</p><h2>Face ID</h2></div></div>
+<h3>ID Owner</h3><div class="card" style="display:flex;gap:14px;align-items:center"><div style="width:64px;border-radius:18px;overflow:hidden;line-height:0;flex:none">${person('j')}</div><div style="flex:1"><b style="font-size:17px">Javier</b><p class="m">Dueño · 8 fotos registradas</p><span class="pill ok" style="display:inline-block;margin-top:6px">Rostro activo</span></div></div>
+<h3>Familia · ${fam.length} personas</h3><div class="card" style="padding:2px 14px">${fam.map(f=>`<div class="row"><div class="av" style="background:${f.c}33;color:${f.c}">${esc(f.n[0])}</div><div class="grow">${esc(f.n)}<small>${esc(f.r)} · ${f.f} fotos</small></div><span class="pill ok">Puede entrar</span></div>`).join('')}</div>
+<button class="btn bb" data-act="addface">${I('plus',18)}Agregar rostro a Familia</button><p class="m" style="margin-top:12px;text-align:center">Los rostros se guardan cifrados solo en tu Mac.</p>`}
+function days(){const wd=['D','L','M','M','J','V','S'];const ev=dayEv(S.day);
+return `<div class="hdr"><div><p class="m">Actividad por día</p><h2>Days</h2></div></div><div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Noviembre 2026</b><span class="m">${hrs.reduce((a,b)=>a+b,0).toFixed(0)} h de uso</span></div><div class="cal">${wd.map(w=>`<div class="h">${w}</div>`).join('')}${hrs.map((h,i)=>{const d=i+1,fut=d>27;const col=d===19?'var(--red)':h>6?'var(--green)':h>0?'#2f7d4a':'transparent';return `<button class="d ${S.day===d?'sel':''} ${fut?'fut':''}" data-day="${d}" ${fut?'disabled':''}>${d}<i style="background:${fut?'transparent':col}"></i></button>`}).join('')}</div></div>
+<h3>${S.day} de noviembre · ${hrs[S.day-1]} h</h3><div class="card"><div class="tl">${ev.map(e=>`<div class="ev ${e.c||''}"><small>${e.t}</small><b>${e.x}</b></div>`).join('')}</div></div>`}
+function dayEv(d){const h=hrs[d-1];if(!h)return[{t:'Todo el día',x:'La Mac no se usó'}];
+const e=[{t:'7:52 a.m.',x:'Inicio de sesión · Javier reconocido',c:'g'},{t:'8:10 a.m.',x:'Xcode · '+(h*.45).toFixed(1)+' h'},{t:'11:30 a.m.',x:'Safari · '+(h*.2).toFixed(1)+' h'}];
+if(d===19)e.push({t:'9:12 p.m.',x:'Rostro desconocido · rechazado desde el iPhone',c:'r'});
+if(d===18)e.push({t:'7:40 p.m.',x:'Mamá entró · Familia',c:'g'});
+if(d===27)e.push({t:'1:33 p.m.',x:'Inicio de sesión · Javier reconocido',c:'g'});else e.push({t:'6:45 p.m.',x:'Suspensión'});return e}
+function bank(){const tot=cats.reduce((a,c)=>a+c.v,0),mx=Math.max(...cats.map(c=>c.v));
+let body='';
+if(S.bank==='resumen')body=`<h3>Gastos por categoría</h3><div class="card">${cats.map(c=>`<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>${c.n}</span><span class="amt">${Q(c.v)}</span></div><div class="bar"><i style="width:${c.v/mx*100}%;background:${c.c}"></i></div></div>`).join('')}</div>`;
+if(S.bank==='mov')body=`<div class="card" style="padding:2px 14px">${movs.map(m=>`<div class="row"><div class="ci" style="background:${catColor(m.c)}22;color:${catColor(m.c)}">${esc(m.c[0])}</div><div class="grow">${esc(m.n)}<small>${esc(m.c)} · ${esc(m.d)}</small></div><span class="amt" style="color:${m.v>0?'var(--green)':'inherit'}">${m.v>0?'+':'−'}${Q(Math.abs(m.v))}</span></div>`).join('')}</div>`;
+if(S.bank==='subs')body=`<div class="card" style="padding:2px 14px">${[...subs].sort((a,b)=>nextPay(a.day).left-nextPay(b.day).left).map(s=>{const np=nextPay(s.day);return `<div class="row"><div class="ci" style="background:rgba(79,140,255,.15);color:var(--blue)">${esc(s.n[0])}</div><div class="grow">${esc(s.n)}<small>Pagar el ${np.txt} · ${np.left===1?'mañana':'en '+np.left+' días'}</small></div><div style="text-align:right"><span class="amt">${Q(s.v)}</span>${np.left<=3?'<small class="pill bad2" style="display:block;margin-top:3px">Pronto</small>':''}</div></div>`}).join('')}<div class="row"><div class="grow"><b>Total al mes</b><small>Se cobran de la cuenta monetaria</small></div><span class="amt">${Q(subs.reduce((a,s)=>a+s.v,0))}</span></div></div><button class="btn bb" data-act="addsub" style="margin-bottom:10px">${I('plus',18)}Agregar suscripción</button>`;
+return `<div class="hdr"><div><p class="m">Noviembre 2026</p><h2>Bank</h2></div><button class="av" data-act="addexp" aria-label="Agregar gasto" style="border:0;background:var(--blue);color:#fff">${I('plus',20)}</button></div>
+<div class="bal"><p>Saldo total</p><strong>${Q(S.ah+S.mo)}</strong><div class="io"><div>Ingresos<b>+${Q(6500)}</b></div><div>Gastos<b>−${Q(tot)}</b></div></div></div>
+<div class="io2"><div>Cuenta de ahorros<b>${Q(S.ah)}</b></div><div>Cuenta monetaria<b>${Q(S.mo)}</b><small>Tarjeta •••• 4417</small></div></div>
+<button class="btn bg" data-act="transfer" style="margin-bottom:12px">${I('down',18)}Pasar de ahorros a monetaria</button>
+<div class="seg"><button data-bank="resumen" class="${S.bank==='resumen'?'on':''}">Resumen</button><button data-bank="mov" class="${S.bank==='mov'?'on':''}">Movimientos</button><button data-bank="subs" class="${S.bank==='subs'?'on':''}">Suscripciones</button></div>${body}
+<button class="btn bg" data-act="excel" style="margin-top:4px">${I('down',18)}Descargar Excel</button>`}
+function sheet(){if(S.sheet==='alert')return `<div class="sheet"><div><div class="grab"></div><h4>Alguien entró a tu Mac</h4><p class="m">Hoy, ${S.when} · el rostro no coincide con Dueño ni Familia</p><div class="shot" style="margin-top:12px;aspect-ratio:4/3">${person('x')}<span class="live" style="background:rgba(255,69,58,.85)">No reconocido</span></div><p class="m" style="margin-top:10px">La Mac está bloqueada: apps, archivos, atajos y notificaciones.</p><div class="two"><button class="btn br" data-act="reject">${I('x',18)}Rechazar</button><button class="btn bb" data-act="accept">${I('check',18)}Aceptar</button></div></div></div>`;
+if(S.sheet==='addface')return `<div class="sheet"><div><div class="grab"></div><h4>Agregar a Familia</h4><p class="m" style="margin-bottom:12px">Se le pedirá mirar a la cámara de la Mac desde varios ángulos.</p><label for="fname" class="m">Nombre</label><input id="fname" value="Abuela" style="margin:6px 0 12px"><div class="ring" style="width:110px;height:110px;border-radius:30px">${I('face',48)}</div><p class="m" style="text-align:center;margin-top:10px">Captura 0 de 6</p><div class="two"><button class="btn bg" data-act="close">Cancelar</button><button class="btn bb" data-act="saveface">Guardar</button></div></div></div>`;
+if(S.sheet==='addexp')return `<div class="sheet"><div><div class="grab"></div><h4>Nuevo gasto</h4><label for="eamt" class="m">Monto</label><input id="eamt" value="Q 45.00" style="margin:6px 0 10px"><label for="edesc" class="m">Descripción</label><input id="edesc" value="Café" style="margin:6px 0 10px"><div class="chips">${cats.map((c,i)=>`<button class="chip ${i===0?'on':''}">${c.n}</button>`).join('')}</div><p class="m">Los pagos con Apple Pay se registran solos y se restan de la tarjeta.</p><div class="two"><button class="btn bg" data-act="close">Cancelar</button><button class="btn bb" data-act="saveexp">Guardar</button></div></div></div>`;
+if(S.sheet==='transfer')return `<div class="sheet"><div><div class="grab"></div><h4>Pasar dinero</h4><p class="m">De tu cuenta de ahorros a la monetaria (la de la tarjeta).</p><div class="flowacc"><div><span class="m">Desde</span><b>Ahorros</b><span class="m">${Q(S.ah)}</span></div><span style="color:var(--blue)">${I('chev',22)}</span><div><span class="m">Hacia</span><b>Monetaria</b><span class="m">${Q(S.mo)}</span></div></div><label for="tamt" class="m">Monto en quetzales</label><input id="tamt" inputmode="decimal" value="500" style="margin:6px 0 10px"><div class="chips">${[200,500,1000].map(v=>`<button class="chip" data-tq="${v}">${Q(v)}</button>`).join('')}</div><div class="two"><button class="btn bg" data-act="close">Cancelar</button><button class="btn bb" data-act="savetransfer">Pasar</button></div></div></div>`;
+if(S.sheet==='addsub')return `<div class="sheet"><div><div class="grab"></div><h4>Nueva suscripción</h4><label for="sname" class="m">Nombre</label><input id="sname" value="YouTube Premium" style="margin:6px 0 10px"><label for="samt" class="m">Monto al mes (Q)</label><input id="samt" inputmode="decimal" value="59" style="margin:6px 0 10px"><label for="sday" class="m">Día de pago (1 a 30)</label><input id="sday" inputmode="numeric" value="5" style="margin:6px 0 10px"><p class="m">Te avisamos 3 días antes de la fecha de pago.</p><div class="two"><button class="btn bg" data-act="close">Cancelar</button><button class="btn bb" data-act="savesub">Guardar</button></div></div></div>`;
+return ''}
+function render(){const v=S.tab==='home'?(S.sub?sub():home()):S.tab==='face'?face():S.tab==='days'?days():bank();
+const tabs=[['home','home','Home'],['face','face','Face ID'],['days','cal','Days'],['bank','bank','Bank']];
+const keep=scr.querySelector('.view')?.scrollTop||0,same=scr.dataset.v===S.tab+(S.sub||'');
+const ta=document.getElementById('mtxt');if(ta)S.draft=ta.value;
+scr.innerHTML=`<div class="island"></div><div class="sb"><span>2:14</span><span class="sbr"><svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg><svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="15" height="8" rx="2" fill="currentColor"/><rect x="23" y="4" width="1.5" height="4" rx=".7" fill="currentColor" opacity=".5"/></svg></span></div>
+${S.banner?`<button class="banner" data-act="openalert"><span class="ci">${I('alert',18)}</span><span style="flex:1"><b>Identity FaceApp</b><small>Rostro no reconocido en tu Mac. Toca para decidir.</small></span></button>`:''}
+<div class="view">${v}</div><nav class="tabs">${tabs.map(t=>`<button class="tab ${S.tab===t[0]?'on':''}" data-tab="${t[0]}">${I(t[1],24)}${t[2]}</button>`).join('')}</nav>${sheet()}${S.toast?`<div class="toast">${esc(S.toast)}</div>`:''}`;
+scr.dataset.v=S.tab+(S.sub||'');if(same)scr.querySelector('.view').scrollTop=keep;renderMac()}
+function renderMac(){const p=S.parts;let o='';
+if(S.mac==='scan')o=`<div class="ov scan"><div><div class="ring">${I('face',34)}</div><h5>Verificando rostro…</h5><p>Tomando foto con la cámara</p></div></div><span class="camon"></span>`;
+else if(S.mac==='locked')o=`<div class="ov lock"><div><div style="color:var(--red);display:grid;place-items:center">${I('lock',48)}</div><h5>Esta Mac está protegida</h5><p>Rostro no reconocido. Se envió una alerta al dueño. Esperando su aprobación…</p></div></div>`;
+else{if(anyPart())o+=`<div class="hud">${p.apps?`<span>${I('apps',12)}Apps bloqueadas</span>`:''}${p.files?`<span>${I('folder',12)}Archivos bloqueados</span>`:''}${p.atajos?`<span>${I('key',12)}Atajos desactivados</span>`:''}${p.notif?`<span>${I('bell',12)}Notificaciones en silencio</span>`:''}</div>`;
+if(S.msg)o+=`<div class="mmsg"><small>Mensaje de Javier · iPhone</small><p>${esc(S.msg)}</p><button data-act="closemsg">OK</button></div>`;
+if(S.who)o+=`<div class="hud" style="top:auto;bottom:16%;right:auto;left:50%;transform:translateX(-50%)"><span style="background:rgba(48,209,88,.9);color:#05230f">${I('check',12)}Bienvenido, ${esc(S.who)}</span></div>`}
+mac.innerHTML=desk(S.mac!=='normal'||p.apps)+o}
+const now=()=>{const d=new Date();let h=d.getHours(),m=String(d.getMinutes()).padStart(2,'0');const ap=h>=12?'p.m.':'a.m.';h=h%12||12;return h+':'+m+' '+ap};
+function sim(kind){S.mac='scan';S.who='';S.msg='';S.banner=false;S.sheet=null;render();setTimeout(()=>{
+if(kind==='x'){S.mac='locked';S.banner=true;S.when=now();S.photos.unshift({k:'x',t:'Hoy, '+S.when})}
+else{S.mac='normal';S.who=kind;S.log.unshift({t:'Hoy, '+now(),x:kind+' entró',k:kind==='Javier'?'Reconocido':'Familia'});setTimeout(()=>{S.who='';renderMac()},2400)}render()},1500)}
+document.getElementById('simX').onclick=()=>sim('x');
+document.getElementById('simJ').onclick=()=>sim('Javier');
+document.getElementById('simF').onclick=()=>sim('Mamá');
+document.getElementById('reset').onclick=()=>{Object.assign(S,{mac:'normal',who:'',msg:'',banner:false,sheet:null,sub:null,tab:'home',parts:{apps:false,files:false,atajos:false,notif:false}});render()};
+const pres=['Ya voy para allá','No toques mi compu 😅','Esta Mac es de Javier. Llámame al 5555-0123'];
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
+if(ds.tab){S.tab=ds.tab;S.sub=null;render()}
+else if(ds.sub){S.sub=ds.sub;render()}
+else if('back' in ds){S.sub=null;render()}
+else if(ds.part){S.parts[ds.part]=!S.parts[ds.part];render()}
+else if(ds.day){S.day=+ds.day;render()}
+else if(ds.bank){S.bank=ds.bank;render()}
+else if(ds.tq){document.getElementById('tamt').value=ds.tq}
+else if(ds.pre){const t=document.getElementById('mtxt');t.value=pres[+ds.pre];t.focus()}
+else if(ds.act){const a=ds.act;
+if(a==='openalert'){S.banner=false;S.sheet='alert';render()}
+if(a==='accept'){S.sheet=null;S.banner=false;S.mac='normal';S.photos=S.photos.filter(p=>p.k!=='x');S.log.unshift({t:'Hoy, '+now(),x:'Persona aceptada por ti',k:'Aceptado'});toast('Mac liberada. La foto se envió a la papelera.')}
+if(a==='reject'){S.sheet=null;S.banner=false;S.log.unshift({t:'Hoy, '+now(),x:'Rostro desconocido',k:'Rechazado',bad:1});toast('La Mac sigue bloqueada. La foto quedó guardada.')}
+if(a==='lockall'){S.mac='locked';toast('Mac bloqueada por completo.')}
+if(a==='send'){const t=document.getElementById('mtxt').value.trim();if(!t){toast('Escribe un mensaje primero.');return}S.msg=t;S.draft='';document.getElementById('mtxt').value='';toast('Mensaje enviado a la Mac.')}
+if(a==='closemsg'){S.msg='';renderMac()}
+if(a==='snap'){S.photos.unshift({k:'j',t:'Hoy, '+now()});S.mac='normal';render()}
+if(a==='addface'){S.sheet='addface';render()}
+if(a==='saveface'){const n=document.getElementById('fname').value.trim()||'Nuevo';fam.push({n,r:'Familia',f:6,c:'#30d158'});S.sheet=null;toast(n+' ahora puede entrar a tu Mac.')}
+if(a==='addexp'){S.sheet='addexp';render()}
+if(a==='saveexp'){S.sheet=null;toast('Gasto guardado (ejemplo).')}
+if(a==='close'){S.sheet=null;render()}
+if(a==='transfer'){S.sheet='transfer';render()}
+if(a==='savetransfer'){const v=parseFloat(document.getElementById('tamt').value.replace(/[^0-9.]/g,''));if(!(v>0)){toast('Escribe un monto válido.');return}if(v>S.ah){toast('No tienes suficiente en ahorros.');return}S.ah-=v;S.mo+=v;movs.unshift({n:'Transferencia desde ahorros',c:'Ingreso',d:'Hoy · a monetaria',v});S.sheet=null;toast(Q(v)+' pasaron a tu cuenta monetaria.')}
+if(a==='addsub'){S.sheet='addsub';render()}
+if(a==='savesub'){const n=document.getElementById('sname').value.trim(),v=parseFloat(document.getElementById('samt').value),d=parseInt(document.getElementById('sday').value,10);if(!n||!(v>0)||!(d>=1&&d<=30)){toast('Revisa nombre, monto y día (1 a 30).');return}subs.push({n,day:d,v});S.sheet=null;toast(n+' agregada. Pago el '+nextPay(d).txt+'.')}
+if(a==='excel'){toast('En la app real se descarga gastos-noviembre-2026.xlsx')}}
+else if(b.classList.contains('chip')&&!ds.pre){b.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on')}
+else if(b.classList.contains('sheet'))return});
+render();
+}
+</script>
+</body>
+</html>

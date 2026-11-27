@@ -1,0 +1,242 @@
+import PhotosUI
+import SwiftUI
+
+/// Alerta: alguien que no es Dueño ni Familia entró a la Mac. El dueño acepta o rechaza.
+struct IntruderAlertSheet: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let photo = store.pendingPhoto
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Capsule().fill(Color.appLine).frame(width: 40, height: 5).frame(maxWidth: .infinity)
+                Text("Alguien entró a tu Mac").font(.title2.bold())
+                Text("\(photo.map { DateText.relative($0.date) } ?? "Ahora") · el rostro no coincide con Dueño ni Familia")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.appMuted)
+
+                PersonPortrait(imageData: photo?.imageData, subject: .unknown)
+                    .aspectRatio(4 / 3, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        LiveBadge(text: "No reconocido", color: .appRed.opacity(0.85), showDot: false)
+                    }
+
+                Text("La Mac está bloqueada: apps, archivos, atajos y notificaciones.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.appMuted)
+
+                HStack(spacing: 10) {
+                    Button {
+                        store.decide(accept: false)
+                    } label: {
+                        Label("Rechazar", systemImage: "xmark")
+                    }
+                    .buttonStyle(.wide(.red))
+                    Button {
+                        store.decide(accept: true)
+                    } label: {
+                        Label("Aceptar", systemImage: "checkmark")
+                    }
+                    .buttonStyle(.wide(.blue))
+                }
+                .padding(.top, 6)
+
+                Text("Si aceptas, la Mac se libera y la foto se manda a la papelera. Si rechazas, sigue bloqueada y la foto se guarda.")
+                    .font(.caption)
+                    .foregroundStyle(Color.appMuted)
+            }
+            .padding(20)
+        }
+        .background(Color.appBackground)
+        .sensoryFeedback(.warning, trigger: store.showIntruderAlert)
+    }
+}
+
+/// Simulador de la Mac: muestra lo que pasa en su pantalla y permite simular quién entra.
+/// Sirve para probar todo mientras se construye el agente de macOS.
+struct MacSimulatorView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var pickerItem: PhotosPickerItem?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    MacScreen()
+                        .aspectRatio(16 / 10, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(8)
+                        .background(Color(hex: 0x2A2C31), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Simular un inicio de sesión").font(.headline)
+                        Text("Así reacciona la Mac después de que alguien pone la contraseña.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.appMuted)
+
+                        Button {
+                            Task { await store.simulateLogin(.stranger) }
+                        } label: {
+                            Label("Entra alguien desconocido", systemImage: "person.fill.questionmark")
+                        }
+                        .buttonStyle(.wide(.red))
+
+                        ForEach(store.data.people) { person in
+                            Button {
+                                Task { await store.simulateLogin(.person(person)) }
+                            } label: {
+                                Text("Entra \(person.name) (\(person.role == .owner ? "dueño" : person.relation.lowercased()))")
+                            }
+                            .buttonStyle(.wide(.gray))
+                        }
+
+                        PhotosPicker(selection: $pickerItem, matching: .images) {
+                            Label("Entra alguien con una foto real", systemImage: "photo")
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(Color.appCard2, in: RoundedRectangle(cornerRadius: 14))
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                        Text("Con una foto real se hace el análisis biométrico de verdad contra los rostros registrados en Face ID.")
+                            .font(.caption)
+                            .foregroundStyle(Color.appMuted)
+                    }
+                    .card()
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        FlowStep(n: 1, title: "Contraseña", text: "La Mac pide la contraseña normal de macOS.")
+                        FlowStep(n: 2, title: "Foto y análisis", text: "Al entrar toma una foto y compara el rostro con Dueño y Familia.")
+                        FlowStep(n: 3, title: "Bloqueo y alerta", text: "Si no coincide, bloquea apps, archivos, atajos y notificaciones, y te avisa.")
+                        FlowStep(n: 4, title: "Tú decides", text: "Aceptas o rechazas desde el iPhone; al aceptar, la foto va a la papelera.")
+                    }
+                    .card()
+                }
+                .padding(18)
+            }
+            .background(Color.appBackground)
+            .navigationTitle(store.data.macName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } }
+            }
+            .onChange(of: pickerItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) {
+                        await store.simulateLogin(.image(image))
+                    }
+                    pickerItem = nil
+                }
+            }
+        }
+    }
+}
+
+private struct FlowStep: View {
+    let n: Int
+    let title: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(n)")
+                .font(.footnote.bold())
+                .frame(width: 24, height: 24)
+                .background(Color.appBlue.opacity(0.2), in: Circle())
+                .foregroundStyle(Color.appBlue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.bold())
+                Text(text).font(.footnote).foregroundStyle(Color.appMuted)
+            }
+        }
+    }
+}
+
+/// La pantalla de la Mac según el estado actual.
+struct MacScreen: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let status = store.data.macStatus
+        ZStack {
+            DesktopPreview(
+                activeApp: store.data.activity.activeApp,
+                activeWindow: store.data.activity.activeWindow,
+                dimmed: status != .protected || store.data.lockedParts.contains(.apps)
+            )
+
+            switch status {
+            case .scanning:
+                Color.black.opacity(0.55)
+                VStack(spacing: 8) {
+                    Image(systemName: "faceid")
+                        .font(.system(size: 34))
+                        .foregroundStyle(Color.appBlue)
+                        .symbolEffect(.pulse)
+                    Text("Verificando rostro…").font(.subheadline.bold())
+                    Text("Tomando foto con la cámara").font(.caption).foregroundStyle(.white.opacity(0.7))
+                }
+                .foregroundStyle(.white)
+                Circle().fill(Color.appGreen).frame(width: 6).frame(maxHeight: .infinity, alignment: .top).padding(.top, 3)
+            case .locked:
+                Color.black.opacity(0.75)
+                VStack(spacing: 8) {
+                    Image(systemName: "lock.fill").font(.system(size: 30)).foregroundStyle(Color.appRed)
+                    Text("Esta Mac está protegida").font(.subheadline.bold())
+                    Text(store.data.pendingPhotoID != nil
+                         ? "Rostro no reconocido. Se envió una alerta al dueño. Esperando su aprobación…"
+                         : "Bloqueada por el dueño desde su iPhone.")
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 30)
+                }
+                .foregroundStyle(.white)
+            case .protected:
+                if !store.data.lockedParts.isEmpty {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        ForEach(MacPart.allCases.filter { store.data.lockedParts.contains($0) }) { part in
+                            Label(part.macBadge, systemImage: part.symbol)
+                                .font(.system(size: 9, weight: .semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(.black.opacity(0.6), in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 20)
+                    .padding(.trailing, 8)
+                }
+                if let message = store.data.currentMessage {
+                    VStack(spacing: 6) {
+                        Text("Mensaje de \(store.data.ownerName) · iPhone").font(.system(size: 9)).foregroundStyle(.secondary)
+                        Text(message.text).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center)
+                        Button("OK") { store.dismissMacMessage() }
+                            .font(.system(size: 11, weight: .semibold))
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: 230)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
+                if let name = store.welcomeName {
+                    Label("Bienvenido, \(name)", systemImage: "checkmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.appGreen.opacity(0.9), in: Capsule())
+                        .foregroundStyle(Color(hex: 0x05230F))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 30)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: status)
+        .animation(.spring, value: store.welcomeName)
+    }
+}

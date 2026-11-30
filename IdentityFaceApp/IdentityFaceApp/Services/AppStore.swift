@@ -168,6 +168,9 @@ final class AppStore {
 
     var isPaired: Bool { !mac.isSimulated }
 
+    /// Llave de vinculación (para el código de desbloqueo sin internet).
+    var pairingKey: Data? { (mac as? NetworkMacConnection)?.pairing.key }
+
     private func attach() {
         mac.onStateChange = { [weak self] in
             guard let self else { return }

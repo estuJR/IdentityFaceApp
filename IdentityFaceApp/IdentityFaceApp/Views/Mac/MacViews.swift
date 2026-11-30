@@ -4,6 +4,7 @@ import SwiftUI
 /// Alerta: alguien que no es Dueño ni Familia entró a la Mac. El dueño acepta o rechaza.
 struct IntruderAlertSheet: View {
     @Environment(AppStore.self) private var store
+    @State private var showCode = false
 
     var body: some View {
         let photo = store.pendingPhoto
@@ -46,11 +47,18 @@ struct IntruderAlertSheet: View {
                 Text("Si aceptas, la Mac se libera y la foto se manda a la papelera. Si rechazas, sigue bloqueada y la foto se guarda.")
                     .font(.caption)
                     .foregroundStyle(Color.appMuted)
+
+                Button { showCode = true } label: {
+                    Label("¿La Mac no tiene internet? Ver código para desbloquear", systemImage: "key.horizontal")
+                        .font(.footnote.weight(.semibold))
+                }
+                .padding(.top, 4)
             }
             .padding(20)
         }
         .background(Color.appBackground)
         .sensoryFeedback(.warning, trigger: store.showIntruderAlert)
+        .sheet(isPresented: $showCode) { UnlockCodeView() }
     }
 }
 

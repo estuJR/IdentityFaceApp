@@ -201,6 +201,9 @@ struct QRCodeView: View {
 struct LockScreenView: View {
     @Environment(Agent.self) private var agent
     @State private var trying = false
+    @State private var code = ""
+    @State private var codeError: String?
+    @FocusState private var codeFocused: Bool
 
     var body: some View {
         ZStack {
@@ -253,10 +256,50 @@ struct LockScreenView: View {
                 if let note = agent.lockScreenNote {
                     Text(note).font(.callout).foregroundStyle(.orange)
                 }
+
+                VStack(spacing: 10) {
+                    Text("¿Tienes el código de \(agent.ownerName)?")
+                        .font(.headline)
+                    Text("Si no hay internet, pide a \(agent.ownerName) el código de 6 números que aparece en FaceApp de su iPhone (Bloquear → Código para desbloquear).")
+                        .font(.callout)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .frame(maxWidth: 480)
+                    HStack(spacing: 10) {
+                        TextField("000000", text: $code)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                            .multilineTextAlignment(.center)
+                            .frame(width: 170)
+                            .padding(.vertical, 8)
+                            .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                            .focused($codeFocused)
+                            .onSubmit(tryCode)
+                            .onChange(of: code) { _, new in
+                                let digits = String(new.filter(\.isNumber).prefix(6))
+                                if digits != new { code = digits }
+                            }
+                        Button("Desbloquear", action: tryCode)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(code.count != 6)
+                    }
+                    if let codeError {
+                        Text(codeError).font(.callout).foregroundStyle(.orange)
+                    }
+                }
+                .padding(20)
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+                .padding(.top, 10)
             }
             .foregroundStyle(.white)
             .padding(40)
         }
+    }
+
+    private func tryCode() {
+        codeError = agent.unlockWithCode(code)
+        code = ""
     }
 
     private var mainText: String {

@@ -56,6 +56,7 @@
         "INFOPLIST_KEY_CFBundleDisplayName": "FaceApp",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Identity FaceApp usa la cámara para registrar los rostros de tu familia.",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Identity FaceApp busca tu Mac en la red Wi-Fi para protegerla.",
+        "INFOPLIST_KEY_NSFaceIDUsageDescription": "FaceApp usa Face ID para mostrarte el código que desbloquea tu Mac.",
         "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Identity FaceApp usa tus fotos para registrar rostros.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",

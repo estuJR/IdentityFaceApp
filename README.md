@@ -47,9 +47,18 @@ Vive en la barra de menú (ícono de Face ID) y no aparece en el Dock.
 
 macOS no permite activar "No molestar" desde una app. Para que el bloqueo de notificaciones funcione, crea dos atajos en la app **Atajos** de la Mac: **FaceApp silenciar** (activa No molestar) y **FaceApp avisos** (lo desactiva).
 
+### Sin internet: código para desbloquear
+
+Si la Mac no tiene internet, no puede avisarte, pero igual puedes aceptar a alguien desde el iPhone:
+FaceApp → **Bloquear → Código para desbloquear** (pide Face ID). Es un código de 6 números que cambia cada 30 s,
+como los de verificación de los bancos. Se escribe en la pantalla de bloqueo de la Mac, o se dicta por teléfono.
+La Mac lo calcula con la misma llave del QR, así que **no necesita internet ni red**. Después de 5 códigos incorrectos espera 1 minuto (y luego más).
+
+Si la Mac no tenía internet cuando detectó al intruso, guarda la alerta y la manda en cuanto vuelva la conexión.
+
 ### Si te quedas bloqueado
 
-1. En la pantalla de bloqueo toca **"Soy yo: verificar mi rostro"**.
+1. En la pantalla de bloqueo toca **"Soy yo: verificar mi rostro"**, o escribe el **código** de tu iPhone.
 2. O toca **Aceptar** en la alerta del iPhone (en la misma red Wi-Fi).
 3. Si nada funciona: apaga la Mac manteniendo presionado el botón de encendido y arranca en **modo seguro** (en Mac con Apple Silicon: mantén el botón de encendido hasta ver las opciones, elige el disco y mantén **Mayúsculas** → "Continuar en modo seguro"). En modo seguro no se abren las apps de inicio de sesión, así que FaceApp no corre y puedes entrar a revisar.
 

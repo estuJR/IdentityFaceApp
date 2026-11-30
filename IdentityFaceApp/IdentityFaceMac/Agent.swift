@@ -49,6 +49,11 @@ final class Agent {
     /// Relevo por iCloud para cuando el iPhone está fuera de la red Wi-Fi.
     private var cloud: CloudChannel
     private(set) var cloudStatus = "Conectando con iCloud…"
+    /// Alerta de intruso que todavía no se pudo subir a iCloud (se reintenta al volver internet).
+    private var cloudOutbox: LoginReport?
+    // Intentos del código de desbloqueo (para que no se pueda adivinar).
+    private var failedCodeAttempts = 0
+    private(set) var codeLockedUntil: Date?
     private(set) var cloudOK = false
     var cloudTestNote: String?
     private let camera = CameraCapture()
@@ -209,7 +214,33 @@ final class Agent {
         lockScreen(reason: .intruder)
         server.broadcast(.login(report))
         // Por iCloud también, para que llegue la notificación push aunque el iPhone esté fuera de casa.
-        Task { [cloud] in try? await cloud.send(.login(report), as: CloudRelay.intruderType, id: report.id) }
+        // Si no hay internet, se queda guardada y se manda en cuanto vuelva.
+        cloudOutbox = report
+        Task { await flushCloudOutbox() }
+    }
+
+    /// Código de desbloqueo del iPhone (funciona sin internet). Tras 5 fallos espera 1 min, luego 2, 4…
+    func unlockWithCode(_ code: String) -> String? {
+        if let until = codeLockedUntil, until > .now {
+            return "Demasiados intentos. Espera \(Int(until.timeIntervalSinceNow.rounded(.up))) segundos."
+        }
+        guard OfflineCode.verify(code, pairingKey: pairing.key) else {
+            failedCodeAttempts += 1
+            if failedCodeAttempts >= 5 {
+                let minutes = pow(2.0, Double(failedCodeAttempts - 5))
+                codeLockedUntil = Date().addingTimeInterval(min(minutes, 60) * 60)
+                return "Código incorrecto. Espera \(Int(min(minutes, 60))) min antes de intentar otra vez."
+            }
+            return "Código incorrecto. Te quedan \(5 - failedCodeAttempts) intentos."
+        }
+        failedCodeAttempts = 0
+        codeLockedUntil = nil
+        if let pendingEvent {
+            trashPhoto(of: pendingEvent.id)
+            cloudOutbox = nil
+        }
+        unlock(note: "Desbloqueada con el código del iPhone · \(Self.clock(.now))")
+        return nil
     }
 
     /// Botón "Soy yo" de la pantalla de bloqueo: vuelve a tomar la foto.
@@ -274,10 +305,21 @@ final class Agent {
         if let pendingEvent { channel.send(.login(pendingEvent)) }
     }
 
+    private func flushCloudOutbox() async {
+        guard let report = cloudOutbox else { return }
+        do {
+            try await cloud.send(.login(report), as: CloudRelay.intruderType, id: report.id)
+            if cloudOutbox?.id == report.id { cloudOutbox = nil }
+        } catch {
+            // Sin internet: se reintenta en la siguiente vuelta de cloudLoop.
+        }
+    }
+
     /// Lee las órdenes del iPhone que llegan por iCloud (cada 3 s si está bloqueada, si no cada 10 s).
     private func cloudLoop() async {
         while true {
             if await cloud.isAvailable() {
+                await flushCloudOutbox()
                 do {
                     for item in try await cloud.fetchNew() {
                         handle(item.message, from: nil)

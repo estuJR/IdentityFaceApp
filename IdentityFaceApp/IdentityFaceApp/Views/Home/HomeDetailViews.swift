@@ -5,6 +5,7 @@ import SwiftUI
 /// Bloquear partes de la Mac (apps, archivos, atajos, notificaciones) sin bloquear toda la computadora.
 struct LockView: View {
     @Environment(AppStore.self) private var store
+    @State private var showCode = false
 
     var body: some View {
         ScrollView {
@@ -49,11 +50,27 @@ struct LockView: View {
                     }
                     .buttonStyle(.wide(.red))
                 }
+
+                Button { showCode = true } label: {
+                    HStack(spacing: 12) {
+                        IconBadge(systemName: "key.horizontal", color: .appBlue, size: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Código para desbloquear").font(.subheadline.bold()).foregroundStyle(Color.appInk)
+                            Text("Desbloquea la Mac aunque no haya internet.").font(.caption).foregroundStyle(Color.appMuted)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(Color.appMuted)
+                    }
+                    .card()
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
             }
             .padding(18)
         }
         .background(Color.appBackground)
         .navigationTitle("Bloquear")
+        .sheet(isPresented: $showCode) { UnlockCodeView() }
         .sensoryFeedback(.impact, trigger: store.data.lockedParts)
     }
 }

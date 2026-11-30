@@ -52,7 +52,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         for sub in subscriptions {
             let content = UNMutableNotificationContent()
             content.title = "Pago de \(sub.name) en 3 días"
-            content.body = "Se cobrarán \(Money.format(sub.amount)) el día \(sub.day) de tu cuenta monetaria."
+            content.body = "Se cobrarán \(sub.formatted) el día \(sub.day) de tu tarjeta."
             content.sound = .default
             var comps = DateComponents()
             comps.day = ((sub.day - 4 + 30) % 30) + 1 // 3 días antes, dando la vuelta al mes

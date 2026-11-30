@@ -15,6 +15,15 @@ enum Money {
         "Q " + (formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
     }
 
+    /// "$15.99"
+    static func formatUSD(_ value: Double) -> String {
+        "$" + (formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
+    }
+
+    static func format(_ value: Double, in currency: Currency) -> String {
+        currency == .usd ? formatUSD(value) : format(value)
+    }
+
     /// "+Q 25.00" / "−Q 25.00"
     static func signed(_ value: Double) -> String {
         (value >= 0 ? "+" : "−") + format(abs(value))

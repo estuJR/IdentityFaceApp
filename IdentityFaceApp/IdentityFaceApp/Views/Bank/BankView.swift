@@ -243,7 +243,11 @@ private struct SubscriptionList: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
-                        Text(Money.format(sub.amount)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Text(sub.formatted).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        if sub.currency == .usd {
+                            Text("≈ \(Money.format(sub.inQuetzales(rate: store.data.usdRate)))")
+                                .font(.caption2).foregroundStyle(Color.appMuted).monospacedDigit()
+                        }
                         if left <= 3 { Pill(text: "Pronto", style: .bad) }
                     }
                 }
@@ -256,10 +260,13 @@ private struct SubscriptionList: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Total al mes").font(.subheadline.bold())
-                    Text("Se cobran de la cuenta monetaria").font(.caption).foregroundStyle(Color.appMuted)
+                    Text(store.subscriptionsMonthlyUSD > 0
+                         ? "Incluye \(Money.formatUSD(store.subscriptionsMonthlyUSD)) en dólares · $1 = \(Money.format(store.data.usdRate))"
+                         : "Se cobran de tu tarjeta")
+                        .font(.caption).foregroundStyle(Color.appMuted)
                 }
                 Spacer()
-                Text(Money.format(store.data.subscriptions.reduce(0) { $0 + $1.amount }))
+                Text(Money.format(store.subscriptionsMonthlyQ))
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
             }
             .padding(.vertical, 11)
@@ -412,20 +419,50 @@ struct AddSubscriptionSheet: View {
     @State private var name = ""
     @State private var amount = ""
     @State private var day = 5
+    @State private var currency: Currency = .usd
+    @State private var rate = ""
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Nombre (ej. YouTube Premium)", text: $name)
-                TextField("Monto al mes (Q)", text: $amount).keyboardType(.decimalPad)
-                Stepper("Día de pago: \(day)", value: $day, in: 1...30)
+                Section {
+                    TextField("Nombre (ej. Netflix, Spotify, ChatGPT)", text: $name)
+                    Picker("Moneda", selection: $currency) {
+                        ForEach(Currency.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    HStack {
+                        Text(currency == .usd ? "$" : "Q").foregroundStyle(Color.appMuted)
+                        TextField(currency == .usd ? "Monto al mes en dólares" : "Monto al mes en quetzales", text: $amount)
+                            .keyboardType(.decimalPad)
+                    }
+                    Stepper("Día de pago: \(day)", value: $day, in: 1...30)
+                } footer: {
+                    if currency == .usd, let v = Money.parse(amount), let r = Money.parse(rate) {
+                        Text("≈ \(Money.format(v * r)) al mes con $1 = \(Money.format(r)).")
+                    }
+                }
+                if currency == .usd {
+                    Section {
+                        HStack {
+                            Text("$1 =")
+                            TextField("7.70", text: $rate).keyboardType(.decimalPad)
+                            Text("quetzales").foregroundStyle(Color.appMuted)
+                        }
+                    } header: {
+                        Text("Tipo de cambio")
+                    } footer: {
+                        Text("Lo usa FaceApp para sumar el total del mes en quetzales. Cámbialo si tu banco te cobra otro.")
+                    }
+                }
                 Section {
                     if let error { Text(error).foregroundStyle(Color.appRed) }
                 } footer: {
                     Text("Te avisamos 3 días antes de la fecha de pago.")
                 }
             }
+            .onAppear { rate = String(format: "%.2f", store.data.usdRate) }
             .navigationTitle("Nueva suscripción")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -434,7 +471,11 @@ struct AddSubscriptionSheet: View {
                     Button("Guardar") {
                         let n = name.trimmingCharacters(in: .whitespaces)
                         guard !n.isEmpty, let v = Money.parse(amount) else { error = "Revisa el nombre y el monto."; return }
-                        store.addSubscription(name: n, amount: v, day: day)
+                        if currency == .usd {
+                            guard let r = Money.parse(rate) else { error = "Revisa el tipo de cambio."; return }
+                            store.setUSDRate(r)
+                        }
+                        store.addSubscription(name: n, amount: v, day: day, currency: currency)
                         dismiss()
                     }
                 }

@@ -31,6 +31,8 @@ struct AppData: Codable {
     var subscriptions: [Subscription] = []
 
     var matchThreshold: Double = Double(FaceAnalyzer.defaultThreshold)
+    /// Quetzales por cada dólar (para las suscripciones en dólares).
+    var usdRate: Double = 7.70
 
     init() {}
 
@@ -61,6 +63,7 @@ struct AppData: Codable {
         movements = read(.movements, d.movements)
         subscriptions = read(.subscriptions, d.subscriptions)
         matchThreshold = read(.matchThreshold, d.matchThreshold)
+        usdRate = read(.usdRate, d.usdRate)
     }
 }
 
@@ -529,8 +532,23 @@ final class AppStore {
         return nil
     }
 
-    func addSubscription(name: String, amount: Double, day: Int) {
-        data.subscriptions.append(Subscription(name: name, day: day, amount: amount))
+    /// Total de suscripciones al mes, convertido a quetzales.
+    var subscriptionsMonthlyQ: Double {
+        data.subscriptions.reduce(0) { $0 + $1.inQuetzales(rate: data.usdRate) }
+    }
+
+    /// Total solo de las suscripciones en dólares.
+    var subscriptionsMonthlyUSD: Double {
+        data.subscriptions.filter { $0.currency == .usd }.reduce(0) { $0 + $1.amount }
+    }
+
+    func setUSDRate(_ rate: Double) {
+        guard rate > 0 else { return }
+        data.usdRate = rate
+    }
+
+    func addSubscription(name: String, amount: Double, day: Int, currency: Currency = .gtq) {
+        data.subscriptions.append(Subscription(name: name, day: day, amount: amount, currency: currency))
         NotificationService.shared.scheduleReminders(for: data.subscriptions)
         let next = Calendar.current.nextPayment(day: day)
         flash("\(name) agregada. Pago el \(DateText.dayAndMonth(next)).")

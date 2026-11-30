@@ -144,10 +144,51 @@ struct Movement: Identifiable, Codable, Hashable {
     var isTransfer: Bool = false
 }
 
+/// Moneda en la que te cobran algo.
+enum Currency: String, Codable, CaseIterable, Identifiable {
+    case usd, gtq
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .usd: "Dólares ($)"
+        case .gtq: "Quetzales (Q)"
+        }
+    }
+}
+
 struct Subscription: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
     /// Día de cobro del mes (1 a 30).
     var day: Int
+    /// Monto en la moneda de `currency`.
     var amount: Double
+    var currency: Currency = .gtq
+
+    init(id: UUID = UUID(), name: String, day: Int, amount: Double, currency: Currency = .gtq) {
+        self.id = id
+        self.name = name
+        self.day = day
+        self.amount = amount
+        self.currency = currency
+    }
+
+    /// Las suscripciones guardadas antes no tenían moneda: eran en quetzales.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        day = try c.decode(Int.self, forKey: .day)
+        amount = try c.decode(Double.self, forKey: .amount)
+        currency = (try? c.decodeIfPresent(Currency.self, forKey: .currency)) ?? .gtq
+    }
+
+    /// Cuánto es en quetzales con el tipo de cambio dado.
+    func inQuetzales(rate: Double) -> Double {
+        currency == .usd ? amount * rate : amount
+    }
+
+    /// "$15.99" o "Q 39.00".
+    var formatted: String { Money.format(amount, in: currency) }
 }

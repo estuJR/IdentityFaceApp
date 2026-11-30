@@ -47,9 +47,13 @@ Vive en la barra de menú (ícono de Face ID) y no aparece en el Dock.
 
 macOS no permite activar "No molestar" desde una app. Para que el bloqueo de notificaciones funcione, crea dos atajos en la app **Atajos** de la Mac: **FaceApp silenciar** (activa No molestar) y **FaceApp avisos** (lo desactiva).
 
-### Para desarrollo
+### Si te quedas bloqueado
 
-En las compilaciones Debug, **Cmd + Opción + Mayús + U** quita el bloqueo de pantalla, por si algo falla mientras pruebas.
+1. En la pantalla de bloqueo toca **"Soy yo: verificar mi rostro"**.
+2. O toca **Aceptar** en la alerta del iPhone (en la misma red Wi-Fi).
+3. Si nada funciona: apaga la Mac manteniendo presionado el botón de encendido y arranca en **modo seguro** (en Mac con Apple Silicon: mantén el botón de encendido hasta ver las opciones, elige el disco y mantén **Mayúsculas** → "Continuar en modo seguro"). En modo seguro no se abren las apps de inicio de sesión, así que FaceApp no corre y puedes entrar a revisar.
+
+Solo en las compilaciones **Debug** (las que se corren desde Xcode), **Cmd + Opción + Mayús + U** quita el bloqueo. La versión final (Release) no tiene ese atajo.
 
 ## Conexión iPhone ↔ Mac
 

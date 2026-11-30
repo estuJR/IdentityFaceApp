@@ -1,12 +1,11 @@
-import PhotosUI
 import SwiftUI
 
 /// Quién puede entrar a la Mac: el dueño (ID Owner) y la Familia.
 struct FaceIDView: View {
     @Environment(AppStore.self) private var store
     @State private var showAdd = false
-    @State private var showTest = false
     @State private var editing: Person?
+    @State private var enrolling: Person?
 
     var body: some View {
         NavigationStack {
@@ -16,18 +15,21 @@ struct FaceIDView: View {
 
                     SectionHeader("ID Owner")
                     if let owner = store.owner {
-                        Button { editing = owner } label: {
+                        Button {
+                            if owner.featurePrints.isEmpty { enrolling = owner } else { editing = owner }
+                        } label: {
                             HStack(spacing: 14) {
                                 FaceThumb(person: owner, size: 64)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(owner.name).font(.system(size: 17, weight: .semibold))
-                                    Text(owner.photoCount == 0 ? "Dueño · sin fotos todavía" : "Dueño · \(owner.photoCount) \(owner.photoCount == 1 ? "foto registrada" : "fotos registradas")")
+                                    Text(owner.featurePrints.isEmpty ? "Dueño · rostro sin configurar" : "Dueño · \(owner.featurePrints.count) ángulos guardados")
                                         .font(.footnote).foregroundStyle(Color.appMuted)
-                                    Pill(text: owner.featurePrints.isEmpty ? "Registra tu rostro" : "Rostro activo",
+                                    Pill(text: owner.featurePrints.isEmpty ? "Configurar rostro" : "Rostro activo",
                                          style: owner.featurePrints.isEmpty ? .neutral : .ok)
                                 }
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(Color.appMuted)
+                                Image(systemName: owner.featurePrints.isEmpty ? "faceid" : "chevron.right")
+                                    .foregroundStyle(owner.featurePrints.isEmpty ? Color.appBlue : Color.appMuted)
                             }
                             .card()
                         }
@@ -47,8 +49,7 @@ struct FaceIDView: View {
                                     FaceThumb(person: person, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(person.name).font(.subheadline)
-                                        Text("\(person.relation) · \(person.photoCount) \(person.photoCount == 1 ? "foto" : "fotos")")
-                                            .font(.caption).foregroundStyle(Color.appMuted)
+                                        Text(person.relation).font(.caption).foregroundStyle(Color.appMuted)
                                     }
                                     Spacer()
                                     Pill(text: person.canEnter ? "Puede entrar" : "Sin acceso", style: person.canEnter ? .ok : .bad)
@@ -67,13 +68,7 @@ struct FaceIDView: View {
                     .buttonStyle(.wide(.blue))
                     .padding(.top, 4)
 
-                    Button { showTest = true } label: {
-                        Label("Probar reconocimiento", systemImage: "faceid")
-                    }
-                    .buttonStyle(.wide(.gray))
-                    .padding(.top, 10)
-
-                    Text("Los rostros se guardan cifrados solo en tus dispositivos.")
+                    Text("Los rostros se guardan cifrados solo en tu iPhone y en tu Mac.")
                         .font(.footnote)
                         .foregroundStyle(Color.appMuted)
                         .padding(.top, 12)
@@ -84,8 +79,12 @@ struct FaceIDView: View {
             .background(Color.appBackground)
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showAdd) { AddFaceSheet() }
-            .sheet(isPresented: $showTest) { TestRecognitionSheet() }
             .sheet(item: $editing) { person in PersonDetailSheet(personID: person.id) }
+            .fullScreenCover(item: $enrolling) { person in
+                FaceEnrollmentView(personName: person.name) { prints, thumb in
+                    store.setFace(for: person.id, prints: prints, thumbnail: thumb)
+                }
+            }
         }
     }
 }
@@ -108,7 +107,7 @@ struct FaceThumb: View {
     }
 }
 
-// MARK: - Agregar rostro
+// MARK: - Agregar a Familia
 
 struct AddFaceSheet: View {
     @Environment(AppStore.self) private var store
@@ -116,13 +115,8 @@ struct AddFaceSheet: View {
 
     @State private var name = ""
     @State private var relation = "Familia"
-    @State private var images: [UIImage] = []
-    @State private var pickerItems: [PhotosPickerItem] = []
-    @State private var showCamera = false
-    @State private var error: String?
-    @State private var saving = false
+    @State private var scanning = false
 
-    private let goal = 6
     private let relations = ["Familia", "Mamá", "Papá", "Hermano", "Hermana", "Pareja", "Amigo"]
 
     var body: some View {
@@ -133,93 +127,34 @@ struct AddFaceSheet: View {
                     Picker("Relación", selection: $relation) {
                         ForEach(relations, id: \.self) { Text($0) }
                     }
-                }
-
-                Section {
-                    VStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                                .stroke(Color.appBlue.opacity(0.4), lineWidth: 3)
-                            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                                .trim(from: 0, to: min(Double(images.count) / Double(goal), 1))
-                                .stroke(Color.appGreen, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                            Image(systemName: "faceid").font(.system(size: 48)).foregroundStyle(Color.appBlue)
-                        }
-                        .frame(width: 110, height: 110)
-                        Text("Captura \(images.count) de \(goal)").font(.footnote).foregroundStyle(Color.appMuted)
-
-                        if !images.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack {
-                                    ForEach(images.indices, id: \.self) { i in
-                                        Image(uiImage: images[i]).resizable().scaledToFill()
-                                            .frame(width: 54, height: 54)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-
-                    if CameraPicker.isAvailable {
-                        Button { showCamera = true } label: { Label("Tomar foto con la cámara", systemImage: "camera") }
-                    }
-                    PhotosPicker(selection: $pickerItems, maxSelectionCount: goal, matching: .images) {
-                        Label("Elegir de Fotos", systemImage: "photo.on.rectangle")
-                    }
-                } header: {
-                    Text("Rostro")
                 } footer: {
-                    Text("Usa fotos de frente y de lado, con buena luz y una sola persona. Mientras más fotos, mejor reconoce.")
+                    Text("Después, esa persona se pone frente a tu iPhone y mueve la cabeza en círculo, como al configurar Face ID.")
                 }
-
-                if let error {
-                    Section { Text(error).foregroundStyle(Color.appRed) }
+                Section {
+                    Button {
+                        scanning = true
+                    } label: {
+                        Label("Escanear rostro", systemImage: "faceid")
+                    }
+                    .disabled(cleanName.isEmpty)
                 }
             }
             .navigationTitle("Agregar a Familia")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else {
-                        Button("Guardar") { save() }
-                            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || images.isEmpty)
-                    }
-                }
             }
-            .onChange(of: pickerItems) { _, items in
-                Task {
-                    for item in items {
-                        if let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) {
-                            images.append(image)
-                        }
-                    }
-                    pickerItems = []
+            .fullScreenCover(isPresented: $scanning, onDismiss: {
+                if store.family.contains(where: { $0.name == cleanName && !$0.featurePrints.isEmpty }) { dismiss() }
+            }) {
+                FaceEnrollmentView(personName: cleanName) { prints, thumb in
+                    store.addFamilyMember(name: cleanName, relation: relation, prints: prints, thumbnail: thumb)
                 }
-            }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { image in images.append(image) }
-                    .ignoresSafeArea()
             }
         }
     }
 
-    private func save() {
-        saving = true
-        error = nil
-        Task {
-            do {
-                try await store.addPerson(name: name.trimmingCharacters(in: .whitespaces), relation: relation, images: images)
-                dismiss()
-            } catch {
-                self.error = error.localizedDescription
-            }
-            saving = false
-        }
-    }
+    private var cleanName: String { name.trimmingCharacters(in: .whitespaces) }
 }
 
 // MARK: - Detalle de persona
@@ -229,10 +164,7 @@ struct PersonDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let personID: UUID
 
-    @State private var pickerItems: [PhotosPickerItem] = []
-    @State private var showCamera = false
-    @State private var error: String?
-    @State private var working = false
+    @State private var scanning = false
     @State private var confirmDelete = false
 
     var body: some View {
@@ -249,8 +181,7 @@ struct PersonDetailSheet: View {
                         }
                     }
                     Section {
-                        LabeledContent("Fotos registradas", value: "\(person.photoCount)")
-                        LabeledContent("Huellas biométricas", value: "\(person.featurePrints.count)")
+                        LabeledContent("Rostro", value: person.featurePrints.isEmpty ? "Sin configurar" : "\(person.featurePrints.count) ángulos guardados")
                         if person.role == .family {
                             Toggle("Puede entrar a la Mac", isOn: Binding(
                                 get: { person.canEnter },
@@ -258,20 +189,15 @@ struct PersonDetailSheet: View {
                             ))
                             .tint(.appGreen)
                         }
-                    } footer: {
-                        if person.featurePrints.isEmpty {
-                            Text("Agrega 3 a 6 fotos de frente y de lado para que la Mac pueda reconocer este rostro.")
-                        }
                     }
-                    Section("Agregar fotos") {
-                        if CameraPicker.isAvailable {
-                            Button { showCamera = true } label: { Label("Tomar foto con la cámara", systemImage: "camera") }
+                    Section {
+                        Button {
+                            scanning = true
+                        } label: {
+                            Label(person.featurePrints.isEmpty ? "Configurar rostro" : "Volver a escanear rostro", systemImage: "faceid")
                         }
-                        PhotosPicker(selection: $pickerItems, maxSelectionCount: 6, matching: .images) {
-                            Label("Elegir de Fotos", systemImage: "photo.on.rectangle")
-                        }
-                        if working { ProgressView("Analizando rostro…") }
-                        if let error { Text(error).foregroundStyle(Color.appRed) }
+                    } footer: {
+                        Text("Si la Mac no te reconoce bien (por ejemplo con otra luz o con lentes), vuelve a escanear el rostro.")
                     }
                     if person.role == .family {
                         Section {
@@ -282,20 +208,10 @@ struct PersonDetailSheet: View {
                 .navigationTitle(person.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } } }
-                .onChange(of: pickerItems) { _, items in
-                    guard !items.isEmpty else { return }
-                    Task {
-                        var imgs: [UIImage] = []
-                        for item in items {
-                            if let raw = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: raw) { imgs.append(img) }
-                        }
-                        pickerItems = []
-                        await add(imgs, to: person)
+                .fullScreenCover(isPresented: $scanning) {
+                    FaceEnrollmentView(personName: person.name) { prints, thumb in
+                        store.setFace(for: person.id, prints: prints, thumbnail: thumb)
                     }
-                }
-                .fullScreenCover(isPresented: $showCamera) {
-                    CameraPicker { image in Task { await add([image], to: person) } }
-                        .ignoresSafeArea()
                 }
                 .confirmationDialog("¿Quitar a \(person.name)? Ya no podrá entrar a la Mac.", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Quitar", role: .destructive) {
@@ -304,128 +220,6 @@ struct PersonDetailSheet: View {
                     }
                 }
             }
-        }
-    }
-
-    private func add(_ images: [UIImage], to person: Person) async {
-        working = true
-        error = nil
-        do { try await store.addPhotos(to: person, images: images) } catch { self.error = error.localizedDescription }
-        working = false
-    }
-}
-
-// MARK: - Probar reconocimiento
-
-/// Elige una foto y la app dice a quién se parece (análisis biométrico real con Vision).
-struct TestRecognitionSheet: View {
-    @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var image: UIImage?
-    @State private var result: FaceMatch?
-    @State private var error: String?
-    @State private var working = false
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    ZStack {
-                        if let image {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        } else {
-                            Color.appCard
-                            Image(systemName: "faceid").font(.system(size: 44)).foregroundStyle(Color.appMuted)
-                        }
-                        if working { Color.black.opacity(0.4); ProgressView().tint(.white) }
-                    }
-                    .frame(height: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Elegir una foto", systemImage: "photo")
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Color.appBlue, in: RoundedRectangle(cornerRadius: 14))
-                            .foregroundStyle(.white)
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-
-                    if let result {
-                        HStack(spacing: 12) {
-                            IconBadge(systemName: result.isKnown ? "checkmark.shield" : "exclamationmark.shield",
-                                      color: result.isKnown ? .appGreen : .appRed, size: 44)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(result.isKnown ? "Es \(result.person!.name)" : "No reconocido").font(.headline)
-                                Text(result.distance.isFinite
-                                     ? "Distancia \(String(format: "%.2f", result.distance)) · límite \(String(format: "%.2f", store.data.matchThreshold))"
-                                     : "No hay rostros registrados con fotos reales todavía.")
-                                    .font(.caption).foregroundStyle(Color.appMuted)
-                            }
-                            Spacer()
-                        }
-                        .card()
-                    }
-                    if let error {
-                        Text(error).foregroundStyle(Color.appRed).font(.subheadline)
-                    }
-                }
-                .padding(18)
-            }
-            .background(Color.appBackground)
-            .navigationTitle("Probar reconocimiento")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } } }
-            .onChange(of: pickerItem) { _, item in
-                guard let item else { return }
-                Task {
-                    working = true
-                    result = nil
-                    error = nil
-                    if let raw = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: raw) {
-                        image = img
-                        do { result = try await store.identify(img) } catch { self.error = error.localizedDescription }
-                    }
-                    working = false
-                    pickerItem = nil
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Cámara
-
-/// Cámara del iPhone (UIImagePickerController). En el simulador no hay cámara.
-struct CameraPicker: UIViewControllerRepresentable {
-    static var isAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
-
-    var onCapture: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.cameraDevice = .front
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: CameraPicker
-        init(_ parent: CameraPicker) { self.parent = parent }
-
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { parent.onCapture(image) }
-            parent.dismiss()
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            parent.dismiss()
         }
     }
 }

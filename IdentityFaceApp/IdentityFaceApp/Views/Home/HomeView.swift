@@ -7,6 +7,7 @@ enum HomeRoute: Hashable {
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @State private var path: [HomeRoute] = []
+    @State private var enrollingOwner = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -37,11 +38,11 @@ struct HomeView: View {
                         }
 
                     if store.owner?.featurePrints.isEmpty ?? true {
-                        Button { store.selectedTab = .faceID } label: {
+                        Button { enrollingOwner = true } label: {
                             HStack(spacing: 12) {
                                 IconBadge(systemName: "faceid", color: .appBlue, size: 38)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Registra tu rostro").font(.subheadline.bold()).foregroundStyle(Color.appInk)
+                                    Text("Configura tu rostro").font(.subheadline.bold()).foregroundStyle(Color.appInk)
                                     Text("Así la Mac te reconoce y solo bloquea a los desconocidos.")
                                         .font(.caption).foregroundStyle(Color.appMuted)
                                 }
@@ -75,6 +76,13 @@ struct HomeView: View {
             }
             .background(Color.appBackground)
             .toolbar(.hidden, for: .navigationBar)
+            .fullScreenCover(isPresented: $enrollingOwner) {
+                if let owner = store.owner {
+                    FaceEnrollmentView(personName: owner.name) { prints, thumb in
+                        store.setFace(for: owner.id, prints: prints, thumbnail: thumb)
+                    }
+                }
+            }
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .lock: LockView()

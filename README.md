@@ -40,7 +40,7 @@ Vive en la barra de menú (ícono de Face ID) y no aparece en el Dock.
 1. Abre el esquema **IdentityFaceMac** en Xcode y córrelo (o copia `IdentityFaceMac.app` a Aplicaciones).
 2. En la ventana de FaceApp Mac: permite la **Cámara**, la **Accesibilidad** (para bloquear atajos) y activa **Abrir FaceApp al iniciar sesión**.
 3. En el iPhone: toca tu inicial (Ajustes) → **Vincular Mac** y escanea el código QR. También puedes tocar "Copiar enlace" en la Mac y pegarlo en el iPhone.
-4. En el iPhone, pestaña **Face ID**: registra tu rostro (3 a 6 fotos). Se manda solo a la Mac.
+4. En el iPhone, pestaña **Face ID**: toca tu nombre y mueve la cabeza en círculo, como al configurar Face ID. El rostro se manda solo a la Mac.
 5. En la Mac, **Probar reconocimiento (sin bloquear)** para ver si te reconoce.
 
 ### Notificaciones

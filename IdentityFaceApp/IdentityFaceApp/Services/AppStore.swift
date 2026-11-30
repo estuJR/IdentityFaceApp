@@ -354,33 +354,21 @@ final class AppStore {
 
     // MARK: - Face ID
 
-    func addPerson(name: String, relation: String, images: [UIImage]) async throws {
-        var prints: [Data] = []
-        var thumb: Data?
-        for image in images {
-            let sample = try await FaceAnalyzer.analyze(image)
-            prints.append(sample.featurePrint)
-            if thumb == nil { thumb = sample.thumbnail }
-        }
-        let palettes: [Palette] = [.green, .orange, .cyan, .pink, .amber]
-        let person = Person(
-            name: name, relation: relation, role: .family,
-            palette: palettes[family.count % palettes.count],
-            thumbnail: thumb, featurePrints: prints
-        )
-        data.people.append(person)
-        flash("\(name) ahora puede entrar a tu Mac.")
+    /// Guarda el rostro escaneado (estilo Face ID). Reemplaza el anterior de esa persona.
+    func setFace(for personID: UUID, prints: [Data], thumbnail: Data?) {
+        guard let i = data.people.firstIndex(where: { $0.id == personID }), !prints.isEmpty else { return }
+        data.people[i].featurePrints = prints
+        if let thumbnail { data.people[i].thumbnail = thumbnail }
+        flash(macOnline && !mac.isSimulated ? "Rostro de \(data.people[i].name) guardado y enviado a la Mac." : "Rostro de \(data.people[i].name) guardado.")
     }
 
-    /// Agrega más fotos al dueño o a un familiar para mejorar el reconocimiento.
-    func addPhotos(to person: Person, images: [UIImage]) async throws {
-        guard let i = data.people.firstIndex(where: { $0.id == person.id }) else { return }
-        for image in images {
-            let sample = try await FaceAnalyzer.analyze(image)
-            data.people[i].featurePrints.append(sample.featurePrint)
-            if data.people[i].thumbnail == nil { data.people[i].thumbnail = sample.thumbnail }
-        }
-        flash("Rostro de \(person.name) actualizado.")
+    /// Agrega a alguien de la familia con su rostro escaneado.
+    func addFamilyMember(name: String, relation: String, prints: [Data], thumbnail: Data?) {
+        let palettes: [Palette] = [.green, .orange, .cyan, .pink, .amber]
+        data.people.append(Person(name: name, relation: relation, role: .family,
+                                  palette: palettes[family.count % palettes.count],
+                                  thumbnail: thumbnail, featurePrints: prints))
+        flash("\(name) ahora puede entrar a tu Mac.")
     }
 
     func setCanEnter(_ person: Person, _ value: Bool) {

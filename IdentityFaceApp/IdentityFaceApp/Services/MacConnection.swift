@@ -203,7 +203,16 @@ final class NetworkMacConnection: MacConnection {
     func decide(eventID: UUID, accept: Bool) async throws { try send(.decision(eventID: eventID, accept: accept)) }
 
     func syncFaces(_ profiles: [FaceProfile], threshold: Double) {
-        try? send(.syncFaces(profiles: profiles, threshold: threshold))
+        try? send(.syncFaces(profiles: profiles, threshold: threshold,
+                             deviceID: Self.deviceID, deviceName: UIDevice.current.name))
+    }
+
+    /// Identificador fijo de este iPhone (no cambia aunque se reinstale la app con el mismo equipo).
+    static var deviceID: String {
+        if let saved = UserDefaults.standard.string(forKey: "faceapp-device-id") { return saved }
+        let id = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        UserDefaults.standard.set(id, forKey: "faceapp-device-id")
+        return id
     }
 
     func takePhoto() async throws -> CapturedPhoto {

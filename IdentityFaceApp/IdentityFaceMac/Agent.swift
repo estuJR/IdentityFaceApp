@@ -26,7 +26,10 @@ final class Agent {
 
     // Estado visible
     private(set) var pairing: PairingInfo
-    private(set) var profiles: [FaceProfile] = []
+    /// Rostros guardados por iPhone (cada uno solo reemplaza los suyos).
+    private(set) var faceSources: [FaceSource] = []
+    /// Todos los rostros de todos los iPhones vinculados.
+    var profiles: [FaceProfile] { faceSources.flatMap(\.profiles) }
     private(set) var threshold: Double = Double(FaceCore.defaultThreshold)
     private(set) var status: MacStatus = .protected
     private(set) var lockedParts: Set<MacPart> = []
@@ -264,8 +267,8 @@ final class Agent {
         case .hello(let name):
             phoneName = name
 
-        case .syncFaces(let profiles, let threshold):
-            self.profiles = profiles
+        case .syncFaces(let profiles, let threshold, let deviceID, let deviceName):
+            mergeFaces(profiles, from: deviceID, deviceName: deviceName)
             self.threshold = threshold
             saveFaces()
             sendStatus()
@@ -418,16 +421,48 @@ final class Agent {
 
     // MARK: - Guardado
 
+    /// Reemplaza solo los rostros de ese iPhone. Si otra fuente tenía a la misma persona
+    /// (mismo id), se queda la versión de este iPhone para no duplicarla.
+    private func mergeFaces(_ incoming: [FaceProfile], from deviceID: String, deviceName: String) {
+        let ids = Set(incoming.map(\.id))
+        var sources = faceSources.filter { $0.deviceID != deviceID }
+        for i in sources.indices {
+            sources[i].profiles.removeAll { ids.contains($0.id) }
+        }
+        sources.removeAll { $0.profiles.isEmpty }
+        if !incoming.isEmpty {
+            sources.append(FaceSource(deviceID: deviceID, deviceName: deviceName, profiles: incoming, updatedAt: .now))
+        }
+        faceSources = sources.sorted { $0.updatedAt < $1.updatedAt }
+    }
+
+    /// Borra de la Mac los rostros que mandó un iPhone.
+    func forgetFaces(from source: FaceSource) {
+        faceSources.removeAll { $0.deviceID == source.deviceID }
+        saveFaces()
+        sendStatus()
+    }
+
+    private struct SavedFaces: Codable {
+        var sources: [FaceSource]?
+        /// Formato viejo: una sola lista para todos los iPhones.
+        var profiles: [FaceProfile]?
+        var threshold: Double
+    }
+
     private func loadFaces() {
-        struct Saved: Codable { var profiles: [FaceProfile]; var threshold: Double }
-        guard let raw = try? Data(contentsOf: facesURL), let saved = try? JSONDecoder().decode(Saved.self, from: raw) else { return }
-        profiles = saved.profiles
+        guard let raw = try? Data(contentsOf: facesURL), let saved = try? JSONDecoder().decode(SavedFaces.self, from: raw) else { return }
+        if let sources = saved.sources {
+            faceSources = sources
+        } else if let old = saved.profiles, !old.isEmpty {
+            // Se conserva hasta que el iPhone vuelva a mandar sus rostros (mismos ids → se reemplazan).
+            faceSources = [FaceSource(deviceID: "anterior", deviceName: "iPhone (antes de esta versión)", profiles: old, updatedAt: .distantPast)]
+        }
         threshold = saved.threshold
     }
 
     private func saveFaces() {
-        struct Saved: Codable { var profiles: [FaceProfile]; var threshold: Double }
-        guard let raw = try? JSONEncoder().encode(Saved(profiles: profiles, threshold: threshold)) else { return }
+        guard let raw = try? JSONEncoder().encode(SavedFaces(sources: faceSources, profiles: nil, threshold: threshold)) else { return }
         try? raw.write(to: facesURL, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: facesURL.path)
     }

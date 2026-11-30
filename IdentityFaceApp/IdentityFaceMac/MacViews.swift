@@ -8,6 +8,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(Agent.self) private var agent
     @State private var confirmReset = false
+    @State private var forgetting: FaceSource?
     @State private var copied = false
     @State private var cameraAllowed = CameraCapture.isAuthorized
     @State private var accessibilityAllowed = LockController.accessibilityAllowed
@@ -48,7 +49,19 @@ struct SettingsView: View {
             }
 
             Section("Rostros") {
-                LabeledContent("Con fotos", value: "\(agent.peopleWithFaces) de \(agent.profiles.count)")
+                LabeledContent("Personas con rostro", value: "\(agent.peopleWithFaces) de \(agent.profiles.count)")
+                ForEach(agent.faceSources) { source in
+                    HStack {
+                        Image(systemName: "iphone")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(source.deviceName)
+                            Text(source.profiles.map(\.name).joined(separator: ", "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Olvidar") { forgetting = source }
+                    }
+                }
                 if !agent.ownerHasFace {
                     Text("Registra tu rostro en el iPhone (pestaña Face ID). Mientras no haya un rostro del dueño, la Mac no bloquea a nadie.")
                         .font(.caption)
@@ -109,6 +122,14 @@ struct SettingsView: View {
         }
         .confirmationDialog("¿Crear un código nuevo? El iPhone tendrá que escanearlo otra vez.", isPresented: $confirmReset) {
             Button("Crear código nuevo", role: .destructive) { agent.resetPairing() }
+        }
+        .confirmationDialog("¿Olvidar los rostros de \(forgetting?.deviceName ?? "este iPhone")? Esas personas ya no podrán entrar hasta que el iPhone los mande otra vez.",
+                            isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Olvidar", role: .destructive) {
+                if let forgetting { agent.forgetFaces(from: forgetting) }
+                forgetting = nil
+            }
         }
     }
 }

@@ -74,6 +74,15 @@ struct FaceProfile: Codable, Identifiable, Hashable {
     var featurePrints: [Data]
 }
 
+/// Rostros que mandó un iPhone en particular.
+struct FaceSource: Codable, Hashable, Identifiable {
+    var id: String { deviceID }
+    var deviceID: String
+    var deviceName: String
+    var profiles: [FaceProfile]
+    var updatedAt: Date
+}
+
 // MARK: - Reportes de la Mac
 
 struct StatusReport: Codable, Hashable {
@@ -121,7 +130,9 @@ struct ActivityReport: Codable, Hashable {
 enum LinkMessage: Codable {
     // iPhone → Mac
     case hello(deviceName: String)
-    case syncFaces(profiles: [FaceProfile], threshold: Double)
+    /// Los rostros que registró ESE iPhone. La Mac los guarda aparte por `deviceID`,
+    /// así un segundo iPhone vinculado no borra los del primero.
+    case syncFaces(profiles: [FaceProfile], threshold: Double, deviceID: String, deviceName: String)
     case setLocked(part: MacPart, locked: Bool)
     case lockAll
     case unlock

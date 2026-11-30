@@ -59,7 +59,8 @@ Solo en las compilaciones **Debug** (las que se corren desde Xcode), **Cmd + Opc
 
 - Por la **red Wi-Fi local**: la Mac se anuncia con Bonjour (`_identityface._tcp`) y el iPhone la busca. No hacen falta cuentas ni servidores.
 - Se vinculan con un **código QR** que trae una llave secreta de 32 bytes. Cada mensaje va cifrado con **ChaCha20-Poly1305** (CryptoKit), y lleva el reto de la conexión y un contador para que nadie pueda repetir mensajes viejos. Si alguien en la red no tiene la llave, la conexión se corta.
-- Limitación actual: el iPhone y la Mac tienen que estar en la misma red, y la alerta llega mientras la app del iPhone está abierta o recién usada. Para recibir alertas desde cualquier lugar hace falta CloudKit (cuenta de Apple Developer) o un servidor con notificaciones push.
+- **Fuera de casa: iCloud (CloudKit).** Cuando la Mac detecta a un intruso, guarda el aviso cifrado en la base de datos privada de tu iCloud y iCloud manda una **notificación push** al iPhone (con Aceptar / Rechazar), aunque la app esté cerrada. Las órdenes del iPhone (aceptar, rechazar, bloquear, mensajes) viajan igual y la Mac las lee cada pocos segundos. Todo va cifrado con la misma llave del código QR.
+- Requisito: el iPhone y la Mac deben usar **la misma cuenta de iCloud**. En la Mac, "Probar alerta en el iPhone" manda una alerta de prueba sin bloquear nada.
 
 ## Pagos que se restan solos (Bank)
 
@@ -110,6 +111,6 @@ IdentityFaceApp/                     App del iPhone
 
 ## Pendiente
 
-- **Alertas desde cualquier lugar** (fuera de la red Wi-Fi): CloudKit o un servidor con notificaciones push.
+- Pedir el Face ID real del iPhone antes de aceptar a alguien.
 - Afinar el reconocimiento: el análisis actual usa "feature prints" de Vision; un modelo de reconocimiento facial dedicado será más preciso.
 - Conectar Bank con datos reales del banco / Apple Pay.

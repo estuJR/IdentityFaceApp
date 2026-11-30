@@ -44,6 +44,18 @@ struct SettingsView: View {
                 if let problem = agent.networkProblem {
                     Text("Red: \(problem)").font(.caption).foregroundStyle(.red)
                 }
+                LabeledContent("Fuera de casa (iCloud)") {
+                    Text(agent.cloudStatus).foregroundStyle(agent.cloudOK ? .green : .orange)
+                }
+                Button("Probar alerta en el iPhone") {
+                    Task { await agent.sendTestAlert() }
+                }
+                .disabled(!agent.cloudOK)
+                if let note = agent.cloudTestNote {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Para recibir alertas fuera de casa, el iPhone y la Mac deben tener la misma cuenta de iCloud.")
+                    .font(.caption).foregroundStyle(.secondary)
             } header: {
                 Text("iPhone")
             }

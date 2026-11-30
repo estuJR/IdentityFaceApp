@@ -1,4 +1,6 @@
+import CloudKit
 import Foundation
+import UIKit
 import UserNotifications
 
 /// Notificaciones locales: alerta de intruso (con botones Aceptar / Rechazar)
@@ -15,6 +17,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     var onDecision: ((UUID, Bool) -> Void)?
     /// Se llama cuando el usuario toca la notificación (abre la alerta en la app).
     var onOpenAlert: (() -> Void)?
+    /// Llegó una notificación push de iCloud con la app abierta.
+    var onRemotePush: (() -> Void)?
 
     private let center = UNUserNotificationCenter.current()
 
@@ -27,7 +31,18 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func requestAuthorization() async {
-        _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        // Necesario para las notificaciones push de iCloud (alertas fuera de casa).
+        if granted { UIApplication.shared.registerForRemoteNotifications() }
+    }
+
+    /// Id del intruso en una notificación local (`photoID`) o en una push de iCloud.
+    nonisolated private static func eventID(from userInfo: [AnyHashable: Any]) -> UUID? {
+        if let text = userInfo[photoKey] as? String { return UUID(uuidString: text) }
+        if let push = CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKQueryNotification {
+            return push.faceAppEventID
+        }
+        return nil
     }
 
     func notifyIntruder(photoID: UUID, macName: String) {
@@ -68,7 +83,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        let userInfo = notification.request.content.userInfo
+        if userInfo["ck"] != nil {
+            // Push de iCloud con la app abierta: la app muestra su propio aviso al leer el evento.
+            await MainActor.run { self.onRemotePush?() }
+            return []
+        }
+        return [.banner, .sound, .list]
     }
 
     nonisolated func userNotificationCenter(
@@ -76,9 +97,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         let action = response.actionIdentifier
-        let idString = response.notification.request.content.userInfo[Self.photoKey] as? String
+        let eventID = Self.eventID(from: response.notification.request.content.userInfo)
         await MainActor.run {
-            guard let idString, let id = UUID(uuidString: idString) else { return }
+            guard let id = eventID else { self.onOpenAlert?(); return }
             switch action {
             case Self.acceptAction: self.onDecision?(id, true)
             case Self.rejectAction: self.onDecision?(id, false)

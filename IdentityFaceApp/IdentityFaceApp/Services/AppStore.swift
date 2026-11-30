@@ -134,13 +134,29 @@ final class AppStore {
         save()
 
         NotificationService.shared.onDecision = { [weak self] id, accept in
-            guard let self, self.data.pendingPhotoID == id else { return }
-            self.decide(accept: accept)
+            guard let self else { return }
+            if self.data.pendingPhotoID == id {
+                self.decide(accept: accept)
+            } else {
+                // Respondiste desde la notificación antes de que la app viera el evento.
+                self.perform { try await self.mac.decide(eventID: id, accept: accept) }
+                Task {
+                    await self.mac.refreshCloud()
+                    if self.data.pendingPhotoID == id { self.decide(accept: accept) }
+                }
+            }
         }
         NotificationService.shared.onOpenAlert = { [weak self] in
-            guard let self, self.data.pendingPhotoID != nil else { return }
-            self.showBanner = false
-            self.showIntruderAlert = true
+            guard let self else { return }
+            Task {
+                if self.data.pendingPhotoID == nil { await self.mac.refreshCloud() }
+                guard self.data.pendingPhotoID != nil else { return }
+                self.showBanner = false
+                self.showIntruderAlert = true
+            }
+        }
+        NotificationService.shared.onRemotePush = { [weak self] in
+            Task { await self?.mac.refreshCloud() }
         }
         attach()
     }
@@ -162,6 +178,7 @@ final class AppStore {
             }
         }
         mac.onEvent = { [weak self] message in self?.handle(message) }
+        mac.onCloudEvent = { [weak self] message in self?.handle(message, fromCloud: true) }
         mac.start()
         macOnline = mac.isOnline
         connectionText = mac.connectionText
@@ -199,8 +216,8 @@ final class AppStore {
         mac.syncFaces(profiles, threshold: data.matchThreshold)
     }
 
-    /// Lo que manda la Mac real.
-    private func handle(_ message: LinkMessage) {
+    /// Lo que manda la Mac real. `fromCloud`: llegó por iCloud (iOS ya mostró la notificación push).
+    private func handle(_ message: LinkMessage, fromCloud: Bool = false) {
         switch message {
         case .status(let report):
             macReport = report
@@ -232,7 +249,9 @@ final class AppStore {
                 data.macStatus = .locked
                 data.entries.insert(LoginEntry(date: report.date, title: "Rostro desconocido", kind: .pending, photoID: report.id), at: 0)
                 showBanner = true
-                NotificationService.shared.notifyIntruder(photoID: report.id, macName: data.macName)
+                if !fromCloud {
+                    NotificationService.shared.notifyIntruder(photoID: report.id, macName: data.macName)
+                }
             } else if let note = report.note {
                 flash(note)
             }
@@ -281,7 +300,10 @@ final class AppStore {
     var visiblePhotos: [CapturedPhoto] { data.photos.filter { !$0.inTrash } }
 
     var statusText: String {
-        if !mac.isSimulated && !macOnline { return "Sin conexión · \(connectionText)" }
+        if !mac.isSimulated && !macOnline {
+            if mac.cloudReady && data.macStatus != .locked { return "Fuera de casa · alertas por iCloud" }
+            if !mac.cloudReady { return "Sin conexión · \(connectionText)" }
+        }
         return switch data.macStatus {
         case .scanning: "Verificando rostro…"
         case .locked: data.pendingPhotoID != nil ? "Bloqueada · esperando tu decisión" : "Bloqueada por ti"

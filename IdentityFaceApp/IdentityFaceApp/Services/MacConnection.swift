@@ -25,6 +25,12 @@ protocol MacConnection: AnyObject {
 
     /// Mensajes que llegan de la Mac (estado, inicios de sesión…).
     var onEvent: ((LinkMessage) -> Void)? { get set }
+    /// Mensajes que llegan por iCloud (cuando no hay red local). La notificación push ya la mostró iOS.
+    var onCloudEvent: ((LinkMessage) -> Void)? { get set }
+    /// Hay iCloud para mandar y recibir aunque no estés en la misma red.
+    var cloudReady: Bool { get }
+    /// Revisa iCloud por alertas nuevas de la Mac.
+    func refreshCloud() async
     /// Se conectó o se desconectó.
     var onStateChange: (() -> Void)? { get set }
 
@@ -51,8 +57,12 @@ final class NetworkMacConnection: MacConnection {
     let isSimulated = false
 
     var onEvent: ((LinkMessage) -> Void)?
+    var onCloudEvent: ((LinkMessage) -> Void)?
     var onStateChange: (() -> Void)?
+    private(set) var cloudReady = false
 
+    private let cloud: CloudChannel
+    private var cloudTask: Task<Void, Never>?
     private var browser: NWBrowser?
     private var channel: LinkChannel?
     private var running = false
@@ -64,17 +74,63 @@ final class NetworkMacConnection: MacConnection {
     init(pairing: PairingInfo) {
         self.pairing = pairing
         self.macName = pairing.macName
+        self.cloud = CloudChannel(pairing: pairing, inboxType: CloudRelay.intruderType, maxAge: 86_400)
+    }
+
+    /// Prepara iCloud: pide las notificaciones push de intrusos y revisa cada 15 s si no hay red local.
+    private func startCloud() {
+        cloudTask?.cancel()
+        cloudTask = Task { [weak self] in
+            guard let self else { return }
+            if await self.cloud.isAvailable() {
+                do {
+                    try await self.cloud.ensureIntruderSubscription(
+                        alertBody: "Tu Mac detectó a alguien. Toca para ver la foto y decidir.",
+                        category: NotificationService.intruderCategory)
+                    self.cloudReady = true
+                } catch {
+                    self.cloudReady = false
+                }
+                self.onStateChange?()
+            }
+            while !Task.isCancelled {
+                await self.refreshCloud()
+                try? await Task.sleep(for: .seconds(self.isOnline ? 60 : 15))
+            }
+        }
+    }
+
+    func refreshCloud() async {
+        guard let items = try? await cloud.fetchNew() else { return }
+        if !cloudReady {
+            cloudReady = true
+            onStateChange?()
+        }
+        for item in items { onCloudEvent?(item.message) }
+    }
+
+    /// Órdenes que pueden viajar por iCloud cuando no hay red local.
+    private func sendAnywhere(_ message: LinkMessage) throws {
+        if let channel, isOnline {
+            channel.send(message)
+        } else if cloudReady {
+            Task { [cloud] in try? await cloud.send(message, as: CloudRelay.commandType) }
+        } else {
+            throw MacLinkError.offline
+        }
     }
 
     func start() {
         guard !running else { return }
         running = true
         browse()
+        startCloud()
         // Al volver a abrir la app se reconecta (iOS corta las conexiones en segundo plano).
         lifecycle.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.running, self.channel == nil else { return }
-                self.browse()
+                guard let self, self.running else { return }
+                Task { await self.refreshCloud() }
+                if self.channel == nil { self.browse() }
             }
         })
     }
@@ -82,6 +138,7 @@ final class NetworkMacConnection: MacConnection {
     func stop() {
         running = false
         retryTask?.cancel()
+        cloudTask?.cancel()
         browser?.cancel()
         browser = nil
         channel?.close()
@@ -155,7 +212,7 @@ final class NetworkMacConnection: MacConnection {
 
     private func setOnline(_ online: Bool, text: String) {
         isOnline = online
-        connectionText = text
+        connectionText = !online && cloudReady && !text.hasPrefix("Conectando") ? "Fuera de casa · alertas por iCloud" : text
         onStateChange?()
     }
 
@@ -196,11 +253,18 @@ final class NetworkMacConnection: MacConnection {
 
     // MARK: - MacConnection
 
-    func setLocked(_ part: MacPart, locked: Bool) async throws { try send(.setLocked(part: part, locked: locked)) }
-    func lockEntireMac() async throws { try send(.lockAll) }
-    func unlock() async throws { try send(.unlock) }
-    func show(message: String) async throws { try send(.showMessage(text: message)) }
-    func decide(eventID: UUID, accept: Bool) async throws { try send(.decision(eventID: eventID, accept: accept)) }
+    func setLocked(_ part: MacPart, locked: Bool) async throws { try sendAnywhere(.setLocked(part: part, locked: locked)) }
+    func lockEntireMac() async throws { try sendAnywhere(.lockAll) }
+    func unlock() async throws { try sendAnywhere(.unlock) }
+    func show(message: String) async throws { try sendAnywhere(.showMessage(text: message)) }
+
+    /// La decisión va por los dos caminos: si una se pierde, llega la otra (la Mac ignora la repetida).
+    func decide(eventID: UUID, accept: Bool) async throws {
+        let message = LinkMessage.decision(eventID: eventID, accept: accept)
+        if let channel, isOnline { channel.send(message) }
+        guard cloudReady || isOnline else { throw MacLinkError.offline }
+        if cloudReady { try await cloud.send(message, as: CloudRelay.commandType) }
+    }
 
     func syncFaces(_ profiles: [FaceProfile], threshold: Double) {
         try? send(.syncFaces(profiles: profiles, threshold: threshold,
@@ -263,7 +327,10 @@ final class SimulatedMacConnection: MacConnection {
     let isOnline = true
     let isSimulated = true
     let connectionText = "Modo demostración (Mac simulada)"
+    let cloudReady = false
     var onEvent: ((LinkMessage) -> Void)?
+    var onCloudEvent: ((LinkMessage) -> Void)?
+    func refreshCloud() async {}
     var onStateChange: (() -> Void)?
     private var activity: MacActivity
 

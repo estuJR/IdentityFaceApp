@@ -46,6 +46,11 @@ final class Agent {
     let macName = Host.current().localizedName ?? "Mac"
 
     private let server = LinkServer()
+    /// Relevo por iCloud para cuando el iPhone está fuera de la red Wi-Fi.
+    private var cloud: CloudChannel
+    private(set) var cloudStatus = "Conectando con iCloud…"
+    private(set) var cloudOK = false
+    var cloudTestNote: String?
     private let camera = CameraCapture()
     private let lock = LockController()
     private let activity = ActivityTracker()
@@ -70,12 +75,15 @@ final class Agent {
 
     private init() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "IdentityFaceMac")
+        let loaded: PairingInfo
         if let raw = try? Data(contentsOf: folder.appending(path: "pairing.json")),
            let saved = try? JSONDecoder().decode(PairingInfo.self, from: raw) {
-            pairing = saved
+            loaded = saved
         } else {
-            pairing = Self.newPairing(name: Host.current().localizedName ?? "Mac")
+            loaded = Self.newPairing(name: Host.current().localizedName ?? "Mac")
         }
+        pairing = loaded
+        cloud = CloudChannel(pairing: loaded, inboxType: CloudRelay.commandType, maxAge: 600)
     }
 
     // MARK: - Arranque
@@ -112,6 +120,8 @@ final class Agent {
         }
         // La app se abre al iniciar sesión: verificar a quien acaba de entrar.
         scheduleCheck()
+
+        Task { await cloudLoop() }
     }
 
     private func scheduleCheck() {
@@ -198,6 +208,8 @@ final class Agent {
         lastCheck = "Rostro desconocido · \(Self.clock(.now))"
         lockScreen(reason: .intruder)
         server.broadcast(.login(report))
+        // Por iCloud también, para que llegue la notificación push aunque el iPhone esté fuera de casa.
+        Task { [cloud] in try? await cloud.send(.login(report), as: CloudRelay.intruderType, id: report.id) }
     }
 
     /// Botón "Soy yo" de la pantalla de bloqueo: vuelve a tomar la foto.
@@ -262,7 +274,43 @@ final class Agent {
         if let pendingEvent { channel.send(.login(pendingEvent)) }
     }
 
-    private func handle(_ message: LinkMessage, from channel: LinkChannel) {
+    /// Lee las órdenes del iPhone que llegan por iCloud (cada 3 s si está bloqueada, si no cada 10 s).
+    private func cloudLoop() async {
+        while true {
+            if await cloud.isAvailable() {
+                do {
+                    for item in try await cloud.fetchNew() {
+                        handle(item.message, from: nil)
+                    }
+                    cloudOK = true
+                    cloudStatus = "Conectado a iCloud"
+                } catch {
+                    cloudOK = false
+                    cloudStatus = "iCloud: \(error.localizedDescription)"
+                }
+            } else {
+                cloudOK = false
+                cloudStatus = cloud.lastProblem ?? "iCloud no disponible"
+            }
+            let fast = pendingEvent != nil || lock.isScreenLocked
+            try? await Task.sleep(for: .seconds(fast ? 3 : 10))
+        }
+    }
+
+    /// Manda una alerta de prueba al iPhone por iCloud (no bloquea nada).
+    func sendTestAlert() async {
+        cloudTestNote = "Enviando…"
+        let report = LoginReport(id: UUID(), date: .now, note: "Prueba de alerta desde tu Mac. ¡Funciona!")
+        do {
+            try await cloud.send(.login(report), as: CloudRelay.intruderType, id: report.id)
+            cloudTestNote = "Enviada. Debe llegarte una notificación al iPhone en unos segundos."
+        } catch {
+            cloudTestNote = "No se pudo enviar: \(error.localizedDescription)"
+        }
+    }
+
+    /// `channel` es nil cuando la orden llegó por iCloud (entonces no hay a quién responder fotos ni actividad).
+    private func handle(_ message: LinkMessage, from channel: LinkChannel?) {
         switch message {
         case .hello(let name):
             phoneName = name
@@ -288,6 +336,7 @@ final class Agent {
             showMessage(text)
 
         case .takePhoto(let requestID):
+            guard let channel else { return }
             Task {
                 do {
                     let image = try await camera.capture()
@@ -305,7 +354,7 @@ final class Agent {
             }
 
         case .requestActivity:
-            channel.send(.activity(activity.report()))
+            channel?.send(.activity(activity.report()))
 
         case .decision(let eventID, let accept):
             guard pendingEvent?.id == eventID else { return }
@@ -374,6 +423,7 @@ final class Agent {
         pairing = Self.newPairing(name: macName)
         savePairing()
         server.start(pairing: pairing)
+        cloud = CloudChannel(pairing: pairing, inboxType: CloudRelay.commandType, maxAge: 600)
     }
 
     /// Prueba la cámara y el reconocimiento sin bloquear nada.

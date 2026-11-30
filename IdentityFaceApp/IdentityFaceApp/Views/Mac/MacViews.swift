@@ -175,6 +175,14 @@ struct ConnectionCard: View {
                         CheckRow(ok: report.accessibilityAllowed, text: report.accessibilityAllowed ? "Bloqueo de atajos disponible" : "Para bloquear atajos, permite Accesibilidad en la Mac")
                     }
                 }
+                CheckRow(ok: store.alertsReady && store.cloudDiagnosis == "Alertas fuera de casa activas",
+                         text: store.cloudDiagnosis.isEmpty ? "Revisando iCloud…" : store.cloudDiagnosis)
+                Button {
+                    Task { await store.recheckCloud() }
+                } label: {
+                    Label("Revisar iCloud", systemImage: "arrow.clockwise.icloud")
+                }
+                .font(.footnote)
                 Button("Desvincular", role: .destructive) { confirmUnpair = true }
                     .font(.footnote)
             }

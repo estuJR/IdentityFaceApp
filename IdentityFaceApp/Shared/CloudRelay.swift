@@ -134,7 +134,7 @@ final class CloudChannel {
         subscription.notificationInfo = info
         do {
             _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
-        } catch let error as CKError where error.code == .unknownItem || error.code == .invalidArguments {
+        } catch let error as CKError where ![.networkUnavailable, .networkFailure, .notAuthenticated, .quotaExceeded].contains(error.code) {
             // El tipo de registro todavía no existe en iCloud: se crea uno vacío y se reintenta.
             let dummy = CKRecord(recordType: CloudRelay.intruderType, recordID: CKRecord.ID(recordName: "setup-\(UUID().uuidString)", zoneID: CloudRelay.zoneID))
             dummy["payload"] = Data() as NSData

@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import UIKit
+import UserNotifications
 
 enum MacLinkError: LocalizedError {
     case offline, timeout, failed(String)
@@ -31,6 +32,10 @@ protocol MacConnection: AnyObject {
     var cloudReady: Bool { get }
     /// Revisa iCloud por alertas nuevas de la Mac.
     func refreshCloud() async
+    /// Estado de las alertas fuera de casa (para mostrarlo en pantalla).
+    var cloudDiagnosis: String { get }
+    /// `true` cuando iCloud ya quedó listo para mandar notificaciones push.
+    var alertsReady: Bool { get }
     /// Se conectó o se desconectó.
     var onStateChange: (() -> Void)? { get set }
 
@@ -60,6 +65,8 @@ final class NetworkMacConnection: MacConnection {
     var onCloudEvent: ((LinkMessage) -> Void)?
     var onStateChange: (() -> Void)?
     private(set) var cloudReady = false
+    private(set) var alertsReady = false
+    private(set) var cloudDiagnosis = "Revisando iCloud…"
 
     private let cloud: CloudChannel
     private var cloudTask: Task<Void, Never>?
@@ -77,36 +84,61 @@ final class NetworkMacConnection: MacConnection {
         self.cloud = CloudChannel(pairing: pairing, inboxType: CloudRelay.intruderType, maxAge: 86_400)
     }
 
-    /// Prepara iCloud: pide las notificaciones push de intrusos y revisa cada 15 s si no hay red local.
+    /// Prepara iCloud: pide las notificaciones push de intrusos (reintenta hasta lograrlo)
+    /// y revisa cada 15 s si no hay red local.
     private func startCloud() {
         cloudTask?.cancel()
         cloudTask = Task { [weak self] in
-            guard let self else { return }
-            if await self.cloud.isAvailable() {
-                do {
-                    try await self.cloud.ensureIntruderSubscription(
-                        alertBody: "Tu Mac detectó a alguien. Toca para ver la foto y decidir.",
-                        category: NotificationService.intruderCategory)
-                    self.cloudReady = true
-                } catch {
-                    self.cloudReady = false
-                }
-                self.onStateChange?()
-            }
-            while !Task.isCancelled {
+            while let self, !Task.isCancelled {
+                await self.checkCloudSetup()
                 await self.refreshCloud()
-                try? await Task.sleep(for: .seconds(self.isOnline ? 60 : 15))
+                try? await Task.sleep(for: .seconds(self.alertsReady ? (self.isOnline ? 60 : 15) : 10))
             }
         }
     }
 
+    /// Verifica iCloud, la suscripción de alertas y el permiso de notificaciones.
+    func checkCloudSetup() async {
+        guard await cloud.isAvailable() else {
+            cloudReady = false
+            alertsReady = false
+            cloudDiagnosis = cloud.lastProblem ?? "iCloud no disponible en este iPhone."
+            onStateChange?()
+            return
+        }
+        cloudReady = true
+        if !alertsReady {
+            do {
+                try await cloud.ensureIntruderSubscription(
+                    alertBody: "Tu Mac detectó a alguien. Toca para ver la foto y decidir.",
+                    category: NotificationService.intruderCategory)
+                alertsReady = true
+            } catch {
+                cloudDiagnosis = "iCloud no aceptó la suscripción de alertas: \(error.localizedDescription)"
+                onStateChange?()
+                return
+            }
+        }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            cloudDiagnosis = "Alertas fuera de casa activas"
+        case .denied:
+            cloudDiagnosis = "Las notificaciones de FaceApp están apagadas. Actívalas en Ajustes → Notificaciones → FaceApp."
+        default:
+            cloudDiagnosis = "Falta permitir las notificaciones de FaceApp."
+        }
+        onStateChange?()
+    }
+
     func refreshCloud() async {
-        guard let items = try? await cloud.fetchNew() else { return }
-        if !cloudReady {
-            cloudReady = true
+        do {
+            let items = try await cloud.fetchNew()
+            for item in items { onCloudEvent?(item.message) }
+        } catch {
+            cloudDiagnosis = "No se pudo leer iCloud: \(error.localizedDescription)"
             onStateChange?()
         }
-        for item in items { onCloudEvent?(item.message) }
     }
 
     /// Órdenes que pueden viajar por iCloud cuando no hay red local.
@@ -328,6 +360,8 @@ final class SimulatedMacConnection: MacConnection {
     let isSimulated = true
     let connectionText = "Modo demostración (Mac simulada)"
     let cloudReady = false
+    let alertsReady = false
+    let cloudDiagnosis = ""
     var onEvent: ((LinkMessage) -> Void)?
     var onCloudEvent: ((LinkMessage) -> Void)?
     func refreshCloud() async {}

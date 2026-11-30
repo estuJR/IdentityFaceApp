@@ -100,6 +100,9 @@ final class AppStore {
     private(set) var macOnline = false
     private(set) var connectionText = ""
     private(set) var macReport: StatusReport?
+    /// Estado de las alertas por iCloud (se actualiza con la conexión).
+    private(set) var cloudDiagnosis = ""
+    private(set) var alertsReady = false
 
     private(set) var mac: MacConnection
     private var lastSynced: ([FaceProfile], Double)?
@@ -171,6 +174,8 @@ final class AppStore {
             let wasOnline = self.macOnline
             self.macOnline = self.mac.isOnline
             self.connectionText = self.mac.connectionText
+            self.cloudDiagnosis = self.mac.cloudDiagnosis
+            self.alertsReady = self.mac.alertsReady
             if self.macOnline && !wasOnline {
                 self.lastSynced = nil
                 self.syncFacesIfNeeded()
@@ -182,6 +187,14 @@ final class AppStore {
         mac.start()
         macOnline = mac.isOnline
         connectionText = mac.connectionText
+    }
+
+    /// Botón "Revisar iCloud": vuelve a verificar todo y busca alertas pendientes.
+    func recheckCloud() async {
+        if let network = mac as? NetworkMacConnection { await network.checkCloudSetup() }
+        await mac.refreshCloud()
+        cloudDiagnosis = mac.cloudDiagnosis
+        alertsReady = mac.alertsReady
     }
 
     /// Vincula la Mac con los datos del código QR.

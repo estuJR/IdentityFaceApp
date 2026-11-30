@@ -57,6 +57,19 @@ En las compilaciones Debug, **Cmd + Opción + Mayús + U** quita el bloqueo de p
 - Se vinculan con un **código QR** que trae una llave secreta de 32 bytes. Cada mensaje va cifrado con **ChaCha20-Poly1305** (CryptoKit), y lleva el reto de la conexión y un contador para que nadie pueda repetir mensajes viejos. Si alguien en la red no tiene la llave, la conexión se corta.
 - Limitación actual: el iPhone y la Mac tienen que estar en la misma red, y la alerta llega mientras la app del iPhone está abierta o recién usada. Para recibir alertas desde cualquier lugar hace falta CloudKit (cuenta de Apple Developer) o un servidor con notificaciones push.
 
+## Pagos que se restan solos (Bank)
+
+Apple no deja que las apps lean los pagos de Wallet directamente. FaceApp trae dos acciones para la app **Atajos**, y con una automatización cada pago se resta solo de la cuenta monetaria (la categoría se adivina por el comercio: Uber → Transporte, Super La Torre → Comida…).
+
+**Pagos con Apple Pay** (acercando el iPhone o el reloj):
+1. Atajos → **Automatización** → **+** → **Transacción**.
+2. Elige tus tarjetas, marca **Ejecutar inmediatamente** → Siguiente → **Nuevo atajo**.
+3. Agrega la acción **Registrar pago con tarjeta** (de FaceApp). En *Monto* pon la variable **Entrada del atajo → Monto**, en *Comercio* **Comercio** y en *Tarjeta* **Nombre**.
+
+**Pagos con la tarjeta física o en línea** (si tu banco te manda SMS):
+1. Atajos → **Automatización** → **+** → **Mensaje**, remitente: tu banco, y marca **Ejecutar inmediatamente**.
+2. Agrega la acción **Registrar pago desde mensaje del banco** y en *Mensaje* pon **Entrada del atajo → Contenido**.
+
 ## Cómo está hecho
 
 ```

@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct MyApp: App {
-    @State private var store = AppStore()
+    @State private var store = AppStore.shared
 
     init() {
         NotificationService.shared.configure()

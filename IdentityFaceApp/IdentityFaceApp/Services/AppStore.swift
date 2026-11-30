@@ -73,6 +73,9 @@ enum Visitor: Hashable {
 
 @Observable
 final class AppStore {
+    /// Una sola instancia para la app y para las acciones de Atajos.
+    static let shared = AppStore()
+
     // MARK: Estado guardado
     var data: AppData {
         didSet {
@@ -474,10 +477,39 @@ final class AppStore {
         return data.subscriptions.sorted { cal.nextPayment(day: $0.day) < cal.nextPayment(day: $1.day) }
     }
 
-    func addExpense(amount: Double, description: String, category: Category) {
+    func addExpense(amount: Double, description: String, category: Category, detail: String? = nil) {
         data.checking -= amount
-        data.movements.insert(Movement(name: description, category: category, date: .now, detail: cardLabel, amount: -amount), at: 0)
+        data.movements.insert(Movement(name: description, category: category, date: .now, detail: detail ?? cardLabel, amount: -amount), at: 0)
         flash("Gasto de \(Money.format(amount)) guardado.")
+    }
+
+    /// Pago con tarjeta que llega solo desde la automatización de Atajos (Apple Pay o mensaje del banco).
+    /// Se resta de la cuenta monetaria y la categoría se adivina por el nombre del comercio.
+    @discardableResult
+    func recordCardPayment(amount: Double, merchant: String?, card: String?, source: String) -> Movement {
+        let name = merchant?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Pago con tarjeta"
+        let category = categoryGuess(for: name)
+        let detail = [source, card?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty].compactMap { $0 }.joined(separator: " · ")
+        addExpense(amount: amount, description: name, category: category, detail: detail)
+        return data.movements[0]
+    }
+
+    /// Adivina la categoría por palabras del comercio.
+    func categoryGuess(for merchant: String) -> Category {
+        let m = merchant.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+        if data.subscriptions.contains(where: { m.contains($0.name.lowercased().folding(options: .diacriticInsensitive, locale: nil)) }) {
+            return .suscripciones
+        }
+        let rules: [(Category, [String])] = [
+            (.suscripciones, ["netflix", "spotify", "apple.com", "icloud", "disney", "hbo", "youtube", "prime video", "gimnasio", "gym", "chatgpt", "openai", "anthropic", "claude.ai", "xbox game pass", "playstation plus"]),
+            (.comida, ["super", "walmart", "paiz", "la torre", "despensa", "pricesmart", "campero", "mcdonald", "burger", "pizza", "restaurante", "cafe", "starbucks", "pollo", "taco", "dominos", "subway", "kfc", "panaderia", "comida", "farmacia"]),
+            (.transporte, ["uber", "gasolin", "puma", "shell", "texaco", "parqueo", "taxi", "indrive", "bolt", "estacion"]),
+            (.entretenimiento, ["cine", "cinepolis", "cinemark", "steam", "playstation", "nintendo", "concierto", "boleto", "ticket"]),
+        ]
+        for (category, words) in rules where words.contains(where: { m.contains($0) }) {
+            return category
+        }
+        return .compras
     }
 
     func addIncome(amount: Double, description: String) {

@@ -26,6 +26,26 @@ enum Money {
         guard let v = Double(cleaned), v > 0 else { return nil }
         return v
     }
+
+    /// Busca el monto dentro de un texto, por ejemplo un SMS del banco:
+    /// "Compra aprobada por Q1,234.50 en SUPER LA TORRE" → 1234.50.
+    /// Prefiere números con "Q", "GTQ" o "monto" al lado.
+    static func amount(in text: String) -> Double? {
+        let patterns = [
+            #"(?:GTQ|Q)\.?\s?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"#,
+            #"(?i)monto[^0-9]{0,10}([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"#,
+            #"([0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}|[0-9]+\.[0-9]{2})"#,
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text),
+                  let value = Double(text[range].replacingOccurrences(of: ",", with: "")), value > 0
+            else { continue }
+            return value
+        }
+        return nil
+    }
 }
 
 enum DateText {
@@ -81,6 +101,7 @@ enum DateText {
 
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 extension Calendar {

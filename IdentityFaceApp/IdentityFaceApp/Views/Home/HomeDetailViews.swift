@@ -231,20 +231,23 @@ struct PhotoView: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.appMuted)
 
-                ZStack {
-                    if let latest = photos.first {
-                        PersonPortrait(imageData: latest.imageData, subject: latest.subject)
-                    } else {
-                        Color.appCard
-                        Image(systemName: "camera").font(.system(size: 36)).foregroundStyle(Color.appMuted)
+                Color.appCard
+                    .aspectRatio(4 / 3, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        if let latest = photos.first {
+                            PersonPortrait(imageData: latest.imageData, subject: latest.subject)
+                        } else {
+                            Image(systemName: "camera").font(.system(size: 36)).foregroundStyle(Color.appMuted)
+                        }
                     }
-                    if store.isBusy {
-                        Color.black.opacity(0.4)
-                        ProgressView().tint(.white)
+                    .overlay {
+                        if store.isBusy {
+                            Color.black.opacity(0.4)
+                            ProgressView().tint(.white)
+                        }
                     }
-                }
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if let latest = photos.first {
                         LiveBadge(text: DateText.relative(latest.date), color: latest.subject == .unknown ? .appRed.opacity(0.85) : .black.opacity(0.55), showDot: false)
@@ -264,9 +267,7 @@ struct PhotoView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(photos.dropFirst()) { photo in
                             Button { selected = photo } label: {
-                                PersonPortrait(imageData: photo.imageData, subject: photo.subject)
-                                    .aspectRatio(1, contentMode: .fill)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                PhotoFrame(imageData: photo.imageData, subject: photo.subject, aspect: 1, corner: 12)
                                     .overlay(alignment: .bottomLeading) {
                                         if photo.subject == .unknown {
                                             Circle().fill(Color.appRed).frame(width: 10).padding(6)
@@ -296,9 +297,7 @@ struct PhotoDetailSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                PersonPortrait(imageData: photo.imageData, subject: photo.subject)
-                    .aspectRatio(4 / 3, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                PhotoFrame(imageData: photo.imageData, subject: photo.subject)
                 HStack {
                     Text(DateText.relative(photo.date))
                     Spacer()

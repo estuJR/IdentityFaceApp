@@ -16,6 +16,23 @@ struct PersonPortrait: View {
     }
 }
 
+/// Foto dentro de un marco del ancho disponible. La imagen llena el marco y se recorta,
+/// así una foto muy ancha (como la de la cámara de la Mac) no empuja el resto de la pantalla.
+struct PhotoFrame: View {
+    var imageData: Data?
+    var subject: PhotoSubject = .unknown
+    var aspect: CGFloat = 4 / 3
+    var corner: CGFloat = 16
+
+    var body: some View {
+        Color.appCard
+            .aspectRatio(aspect, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay { PersonPortrait(imageData: imageData, subject: subject) }
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+    }
+}
+
 struct Silhouette: View {
     var subject: PhotoSubject
 

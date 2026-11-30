@@ -10,55 +10,103 @@ struct IntruderAlertSheet: View {
         let photo = store.pendingPhoto
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Capsule().fill(Color.appLine).frame(width: 40, height: 5).frame(maxWidth: .infinity)
-                Text("Alguien entró a tu Mac").font(.title2.bold())
-                Text("\(photo.map { DateText.relative($0.date) } ?? "Ahora") · el rostro no coincide con Dueño ni Familia")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.appMuted)
+            VStack(spacing: 16) {
+                // Encabezado
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "exclamationmark.shield.fill", color: .appRed, size: 46, corner: 14)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Alguien entró a tu Mac")
+                            .font(.title3.bold())
+                        Text(photo.map { DateText.relative($0.date) } ?? "Ahora")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.appMuted)
+                    }
+                    Spacer(minLength: 0)
+                }
 
-                PersonPortrait(imageData: photo?.imageData, subject: .unknown)
-                    .aspectRatio(4 / 3, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // Foto
+                PhotoFrame(imageData: photo?.imageData, subject: .unknown)
                     .overlay(alignment: .topTrailing) {
                         LiveBadge(text: "No reconocido", color: .appRed.opacity(0.85), showDot: false)
                     }
 
-                Text("La Mac está bloqueada: apps, archivos, atajos y notificaciones.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.appMuted)
+                // Detalles
+                VStack(spacing: 0) {
+                    DetailRow(symbol: "laptopcomputer", title: "Mac", value: store.data.macName)
+                    RowDivider()
+                    DetailRow(symbol: "person.crop.circle.badge.xmark", title: "Rostro", value: "No es Dueño ni Familia")
+                    RowDivider()
+                    DetailRow(symbol: "lock.fill", title: "Estado", value: "Bloqueada")
+                }
+                .card(padding: 14)
 
-                HStack(spacing: 10) {
+                // Decisión
+                VStack(spacing: 10) {
+                    Button {
+                        store.decide(accept: true)
+                    } label: {
+                        Label("Aceptar y desbloquear", systemImage: "checkmark")
+                    }
+                    .buttonStyle(.wide(.blue))
+
                     Button {
                         store.decide(accept: false)
                     } label: {
                         Label("Rechazar", systemImage: "xmark")
                     }
                     .buttonStyle(.wide(.red))
-                    Button {
-                        store.decide(accept: true)
-                    } label: {
-                        Label("Aceptar", systemImage: "checkmark")
-                    }
-                    .buttonStyle(.wide(.blue))
+
+                    Text("Si aceptas, la Mac se libera y la foto se manda a la Papelera. Si rechazas, sigue bloqueada y la foto se guarda.")
+                        .font(.caption)
+                        .foregroundStyle(Color.appMuted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, 6)
 
-                Text("Si aceptas, la Mac se libera y la foto se manda a la papelera. Si rechazas, sigue bloqueada y la foto se guarda.")
-                    .font(.caption)
-                    .foregroundStyle(Color.appMuted)
-
+                // Sin internet
                 Button { showCode = true } label: {
-                    Label("¿La Mac no tiene internet? Ver código para desbloquear", systemImage: "key.horizontal")
-                        .font(.footnote.weight(.semibold))
+                    HStack(spacing: 12) {
+                        IconBadge(systemName: "key.horizontal", color: .appBlue, size: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("¿La Mac no tiene internet?").font(.subheadline.bold()).foregroundStyle(Color.appInk)
+                            Text("Ver el código para desbloquearla").font(.caption).foregroundStyle(Color.appMuted)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(Color.appMuted)
+                    }
+                    .card(padding: 12)
                 }
-                .padding(.top, 4)
+                .buttonStyle(.plain)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 20)
         }
         .background(Color.appBackground)
+        .presentationDragIndicator(.visible)
         .sensoryFeedback(.warning, trigger: store.showIntruderAlert)
         .sheet(isPresented: $showCode) { UnlockCodeView() }
+    }
+}
+
+private struct DetailRow: View {
+    let symbol: String
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .frame(width: 22)
+                .foregroundStyle(Color.appMuted)
+            Text(title).foregroundStyle(Color.appMuted)
+            Spacer(minLength: 8)
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+        }
+        .font(.subheadline)
+        .padding(.vertical, 10)
     }
 }
 

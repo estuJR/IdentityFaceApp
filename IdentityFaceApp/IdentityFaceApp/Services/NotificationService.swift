@@ -6,10 +6,10 @@ import UserNotifications
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationService()
 
-    static let intruderCategory = "INTRUDER"
-    static let acceptAction = "ACCEPT"
-    static let rejectAction = "REJECT"
-    private static let photoKey = "photoID"
+    nonisolated static let intruderCategory = "INTRUDER"
+    nonisolated static let acceptAction = "ACCEPT"
+    nonisolated static let rejectAction = "REJECT"
+    private nonisolated static let photoKey = "photoID"
 
     /// Se llama cuando el usuario toca Aceptar/Rechazar en la notificación (`true` = aceptar).
     var onDecision: ((UUID, Bool) -> Void)?

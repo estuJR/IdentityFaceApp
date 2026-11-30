@@ -21,7 +21,7 @@ struct FaceIDView: View {
                                 FaceThumb(person: owner, size: 64)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(owner.name).font(.system(size: 17, weight: .semibold))
-                                    Text("Dueño · \(owner.photoCount) fotos registradas")
+                                    Text(owner.photoCount == 0 ? "Dueño · sin fotos todavía" : "Dueño · \(owner.photoCount) \(owner.photoCount == 1 ? "foto registrada" : "fotos registradas")")
                                         .font(.footnote).foregroundStyle(Color.appMuted)
                                     Pill(text: owner.featurePrints.isEmpty ? "Registra tu rostro" : "Rostro activo",
                                          style: owner.featurePrints.isEmpty ? .neutral : .ok)
@@ -47,7 +47,7 @@ struct FaceIDView: View {
                                     FaceThumb(person: person, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(person.name).font(.subheadline)
-                                        Text("\(person.relation) · \(person.photoCount) fotos")
+                                        Text("\(person.relation) · \(person.photoCount) \(person.photoCount == 1 ? "foto" : "fotos")")
                                             .font(.caption).foregroundStyle(Color.appMuted)
                                     }
                                     Spacer()
@@ -100,10 +100,6 @@ struct FaceThumb: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-        } else if person.role == .owner {
-            Silhouette(subject: .owner)
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         } else {
@@ -264,7 +260,7 @@ struct PersonDetailSheet: View {
                         }
                     } footer: {
                         if person.featurePrints.isEmpty {
-                            Text("Estos datos son de ejemplo. Agrega fotos reales para que el reconocimiento funcione.")
+                            Text("Agrega 3 a 6 fotos de frente y de lado para que la Mac pueda reconocer este rostro.")
                         }
                     }
                     Section("Agregar fotos") {

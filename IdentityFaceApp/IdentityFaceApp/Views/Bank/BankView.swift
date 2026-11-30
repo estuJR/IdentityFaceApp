@@ -5,7 +5,7 @@ struct BankView: View {
     @Environment(AppStore.self) private var store
 
     enum Section: String, CaseIterable { case resumen = "Resumen", movimientos = "Movimientos", suscripciones = "Suscripciones" }
-    enum SheetKind: String, Identifiable { case expense, income, transfer, subscription; var id: String { rawValue } }
+    enum SheetKind: String, Identifiable { case expense, income, transfer, subscription, balances; var id: String { rawValue } }
 
     @State private var section: Section = .resumen
     @State private var sheet: SheetKind?
@@ -18,6 +18,8 @@ struct BankView: View {
                         Menu {
                             Button { sheet = .expense } label: { Label("Agregar gasto", systemImage: "minus.circle") }
                             Button { sheet = .income } label: { Label("Agregar ingreso", systemImage: "plus.circle") }
+                            Divider()
+                            Button { sheet = .balances } label: { Label("Ajustar saldos", systemImage: "slider.horizontal.3") }
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 18, weight: .semibold))
@@ -28,11 +30,29 @@ struct BankView: View {
                         .accessibilityLabel("Agregar")
                     }
 
+                    if store.data.savings == 0 && store.data.checking == 0 && store.data.movements.isEmpty {
+                        Button { sheet = .balances } label: {
+                            HStack(spacing: 12) {
+                                IconBadge(systemName: "banknote", color: .appBlue, size: 38)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Pon tus saldos").font(.subheadline.bold()).foregroundStyle(Color.appInk)
+                                    Text("Escribe cuánto tienes en ahorros y en la monetaria para empezar.")
+                                        .font(.caption).foregroundStyle(Color.appMuted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(Color.appMuted)
+                            }
+                            .card()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 10)
+                    }
+
                     BalanceCard()
 
                     HStack(spacing: 10) {
                         AccountTile(title: "Cuenta de ahorros", amount: store.data.savings, footer: nil)
-                        AccountTile(title: "Cuenta monetaria", amount: store.data.checking, footer: "Tarjeta •••• \(store.data.cardLast4)")
+                        AccountTile(title: "Cuenta monetaria", amount: store.data.checking, footer: store.data.cardLast4.isEmpty ? nil : store.cardLabel)
                     }
                     .padding(.top, 10)
 
@@ -74,6 +94,7 @@ struct BankView: View {
                 case .income: AddIncomeSheet()
                 case .transfer: TransferSheet()
                 case .subscription: AddSubscriptionSheet()
+                case .balances: BalancesSheet()
                 }
             }
         }
@@ -165,6 +186,10 @@ private struct MovementList: View {
     var body: some View {
         let list = store.data.movements.sorted { $0.date > $1.date }
         VStack(spacing: 0) {
+            if list.isEmpty {
+                Text("Todavía no hay movimientos. Agrega un gasto o ingreso con el botón +.")
+                    .font(.subheadline).foregroundStyle(Color.appMuted).padding(.vertical, 12)
+            }
             ForEach(Array(list.enumerated()), id: \.element.id) { i, m in
                 if i > 0 { RowDivider() }
                 HStack(spacing: 12) {
@@ -271,7 +296,7 @@ struct AddExpenseSheet: View {
                 Section {
                     if let error { Text(error).foregroundStyle(Color.appRed) }
                 } footer: {
-                    Text("Se resta de la cuenta monetaria (tarjeta •••• \(store.data.cardLast4)).")
+                    Text("Se resta de la cuenta monetaria.")
                 }
             }
             .navigationTitle("Nuevo gasto")
@@ -410,6 +435,50 @@ struct AddSubscriptionSheet: View {
                         let n = name.trimmingCharacters(in: .whitespaces)
                         guard !n.isEmpty, let v = Money.parse(amount) else { error = "Revisa el nombre y el monto."; return }
                         store.addSubscription(name: n, amount: v, day: day)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct BalancesSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var savings = ""
+    @State private var checking = ""
+    @State private var last4 = ""
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Cuenta de ahorros (Q)", text: $savings).keyboardType(.decimalPad)
+                    TextField("Cuenta monetaria (Q)", text: $checking).keyboardType(.decimalPad)
+                    TextField("Últimos 4 dígitos de la tarjeta (opcional)", text: $last4).keyboardType(.numberPad)
+                } footer: {
+                    Text("Solo se guarda en tu iPhone. No se conecta con tu banco.")
+                }
+                if let error { Text(error).foregroundStyle(Color.appRed) }
+            }
+            .navigationTitle("Ajustar saldos")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                savings = store.data.savings == 0 ? "" : String(format: "%.2f", store.data.savings)
+                checking = store.data.checking == 0 ? "" : String(format: "%.2f", store.data.checking)
+                last4 = store.data.cardLast4
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        let s = savings.isEmpty ? 0 : Money.parse(savings)
+                        let c = checking.isEmpty ? 0 : Money.parse(checking)
+                        guard let s, let c else { error = "Revisa los montos."; return }
+                        store.setBalances(savings: s, checking: c, cardLast4: last4)
                         dismiss()
                     }
                 }

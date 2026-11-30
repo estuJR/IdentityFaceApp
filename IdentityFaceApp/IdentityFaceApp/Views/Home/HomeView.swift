@@ -36,6 +36,24 @@ struct HomeView: View {
                             if store.data.pendingPhotoID != nil { store.showIntruderAlert = true }
                         }
 
+                    if store.owner?.featurePrints.isEmpty ?? true {
+                        Button { store.selectedTab = .faceID } label: {
+                            HStack(spacing: 12) {
+                                IconBadge(systemName: "faceid", color: .appBlue, size: 38)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Registra tu rostro").font(.subheadline.bold()).foregroundStyle(Color.appInk)
+                                    Text("Así la Mac te reconoce y solo bloquea a los desconocidos.")
+                                        .font(.caption).foregroundStyle(Color.appMuted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(Color.appMuted)
+                            }
+                            .card()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 10)
+                    }
+
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         HomeTile(route: .lock, symbol: "lock", color: .appRed, title: "Bloquear", subtitle: "Apps, archivos y más")
                         HomeTile(route: .activity, symbol: "waveform.path.ecg", color: .appGreen, title: "Actividad", subtitle: "Ver la Mac en vivo")

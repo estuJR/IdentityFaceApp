@@ -2,8 +2,12 @@ import Foundation
 import Observation
 import UIKit
 
-/// Todo lo que la app guarda en el iPhone.
+/// Todo lo que la app guarda en el iPhone. Empieza vacío: solo existe el dueño, sin fotos.
 struct AppData: Codable {
+    /// Versión 1 = datos de ejemplo del prototipo. Versión 2 = datos reales del usuario.
+    static let currentVersion = 2
+    var schemaVersion = AppData.currentVersion
+
     var ownerName = "Javier"
     var macName = "MacBook Pro de Javier"
 
@@ -12,21 +16,52 @@ struct AppData: Codable {
     var currentMessage: MacMessage?
     var messages: [MacMessage] = []
 
-    var people: [Person] = []
+    var people: [Person] = [Person(name: "Javier", relation: "Dueño", role: .owner, palette: .blue)]
     var entries: [LoginEntry] = []
     var photos: [CapturedPhoto] = []
     var pendingPhotoID: UUID?
 
-    var activity = MacActivity(activeApp: "Xcode", activeWindow: "IdentityFaceApp.swift", usage: [], updatedAt: .now)
+    var activity = MacActivity(activeApp: "—", activeWindow: "Sin conexión", usage: [], updatedAt: .now)
     var usageByDay: [String: DayUsage] = [:]
 
-    var savings: Double = 8450
-    var checking: Double = 3120.50
-    var cardLast4 = "4417"
+    var savings: Double = 0
+    var checking: Double = 0
+    var cardLast4 = ""
     var movements: [Movement] = []
     var subscriptions: [Subscription] = []
 
     var matchThreshold: Double = Double(FaceAnalyzer.defaultThreshold)
+
+    init() {}
+
+    /// Lectura tolerante: si en una versión futura se agrega o cambia un campo,
+    /// se usa su valor por defecto en vez de borrar todo (y perder los rostros guardados).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
+        }
+        let d = AppData()
+        schemaVersion = read(.schemaVersion, 1)
+        ownerName = read(.ownerName, d.ownerName)
+        macName = read(.macName, d.macName)
+        macStatus = read(.macStatus, d.macStatus)
+        lockedParts = read(.lockedParts, d.lockedParts)
+        currentMessage = read(.currentMessage, d.currentMessage)
+        messages = read(.messages, d.messages)
+        people = read(.people, d.people)
+        entries = read(.entries, d.entries)
+        photos = read(.photos, d.photos)
+        pendingPhotoID = read(.pendingPhotoID, d.pendingPhotoID)
+        activity = read(.activity, d.activity)
+        usageByDay = read(.usageByDay, d.usageByDay)
+        savings = read(.savings, d.savings)
+        checking = read(.checking, d.checking)
+        cardLast4 = read(.cardLast4, d.cardLast4)
+        movements = read(.movements, d.movements)
+        subscriptions = read(.subscriptions, d.subscriptions)
+        matchThreshold = read(.matchThreshold, d.matchThreshold)
+    }
 }
 
 /// A quién simular cuando "alguien pone la contraseña" en la Mac.
@@ -53,19 +88,27 @@ final class AppStore {
 
     let mac: MacConnection
     private let fileURL: URL
+    private let inMemory: Bool
     private var toastTask: Task<Void, Never>?
 
     init(mac: MacConnection = SimulatedMacConnection(), inMemory: Bool = false) {
         self.mac = mac
+        self.inMemory = inMemory
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appending(path: "identity-faceapp.json")
 
-        if !inMemory, let raw = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(AppData.self, from: raw) {
-            data = saved
-        } else {
-            data = SampleData.make()
+        var loaded = AppData()
+        if !inMemory, let raw = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(AppData.self, from: raw),
+           saved.schemaVersion >= AppData.currentVersion {
+            // Lo guardado con la versión 1 eran datos de ejemplo del prototipo: se descartan.
+            loaded = saved
         }
+        if !loaded.people.contains(where: { $0.role == .owner }) {
+            loaded.people.insert(Person(name: loaded.ownerName, relation: "Dueño", role: .owner, palette: .blue), at: 0)
+        }
+        data = loaded
+        save()
 
         NotificationService.shared.onDecision = { [weak self] id, accept in
             guard let self, self.data.pendingPhotoID == id else { return }
@@ -79,7 +122,7 @@ final class AppStore {
     }
 
     private func save() {
-        guard let raw = try? JSONEncoder().encode(data) else { return }
+        guard !inMemory, let raw = try? JSONEncoder().encode(data) else { return }
         try? raw.write(to: fileURL, options: [.atomic, .completeFileProtection])
     }
 
@@ -309,7 +352,7 @@ final class AppStore {
 
     func addExpense(amount: Double, description: String, category: Category) {
         data.checking -= amount
-        data.movements.insert(Movement(name: description, category: category, date: .now, detail: "Tarjeta •••• \(data.cardLast4)", amount: -amount), at: 0)
+        data.movements.insert(Movement(name: description, category: category, date: .now, detail: cardLabel, amount: -amount), at: 0)
         flash("Gasto de \(Money.format(amount)) guardado.")
     }
 
@@ -374,14 +417,38 @@ final class AppStore {
         return url
     }
 
+    /// Pone los saldos reales de las cuentas.
+    func setBalances(savings: Double, checking: Double, cardLast4: String) {
+        data.savings = savings
+        data.checking = checking
+        data.cardLast4 = String(cardLast4.filter(\.isNumber).suffix(4))
+        flash("Saldos actualizados.")
+    }
+
+    var cardLabel: String { data.cardLast4.isEmpty ? "Tarjeta" : "Tarjeta •••• \(data.cardLast4)" }
+
     // MARK: - Ajustes
 
-    func resetDemoData() {
-        data = SampleData.make()
+    /// Cambia el nombre del dueño (también en su ficha de Face ID).
+    func renameOwner(_ name: String) {
+        data.ownerName = name
+        if let i = data.people.firstIndex(where: { $0.role == .owner }) {
+            data.people[i].name = name
+        }
+    }
+
+    /// Borra todo (rostros, fotos, entradas, movimientos) y deja la app como nueva.
+    func eraseAllData() {
+        var fresh = AppData()
+        fresh.ownerName = data.ownerName
+        fresh.macName = data.macName
+        fresh.people = [Person(name: data.ownerName, relation: "Dueño", role: .owner, palette: .blue)]
+        data = fresh
         showBanner = false
         showIntruderAlert = false
         welcomeName = nil
-        flash("Datos de ejemplo restaurados.")
+        NotificationService.shared.scheduleReminders(for: [])
+        flash("Se borraron todos los datos.")
     }
 }
 

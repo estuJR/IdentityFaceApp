@@ -317,7 +317,7 @@ struct SettingsView: View {
 
         Form {
             Section("Tú") {
-                TextField("Tu nombre", text: $store.data.ownerName)
+                TextField("Tu nombre", text: Binding(get: { store.data.ownerName }, set: { store.renameOwner($0) }))
                 TextField("Nombre de la Mac", text: $store.data.macName)
             }
             Section {
@@ -344,14 +344,14 @@ struct SettingsView: View {
                 LabeledContent("Conexión", value: store.mac.isOnline ? "En línea (simulada)" : "Sin conexión")
             }
             Section {
-                Button("Restaurar datos de ejemplo", role: .destructive) { confirmReset = true }
+                Button("Borrar todos los datos", role: .destructive) { confirmReset = true }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
         .navigationTitle("Ajustes")
-        .confirmationDialog("¿Borrar todo y volver a los datos de ejemplo?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Restaurar", role: .destructive) { store.resetDemoData() }
+        .confirmationDialog("¿Borrar rostros, fotos, entradas y movimientos? No se puede deshacer.", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Borrar todo", role: .destructive) { store.eraseAllData() }
         }
     }
 }

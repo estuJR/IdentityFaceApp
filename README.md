@@ -38,6 +38,8 @@ IdentityFaceApp/
 └── Views/                           Home, FaceID, Days, Bank, Mac y componentes
 ```
 
+- La app empieza vacía: solo existe el dueño, sin fotos. Los rostros, fotos, entradas y movimientos que agregues se guardan en `Application Support/identity-faceapp.json` dentro del iPhone, con cifrado de iOS (`completeFileProtection`). No se sube nada a internet.
+- De cada rostro se guarda una miniatura recortada y su "huella" de Vision (los números que se comparan para reconocer a la persona), no la foto completa.
 - iOS 18 o superior, SwiftUI, `@Observable`, Vision y UserNotifications. Sin dependencias externas.
 - Abre `IdentityFaceApp/IdentityFaceApp.xcodeproj` en Xcode y corre el esquema **IdentityFaceApp**.
 

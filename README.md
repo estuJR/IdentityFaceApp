@@ -23,16 +23,64 @@ Las notas originales están en `IMG_9222_1.jpeg` y `IMG_9223_1.jpeg`, y el proto
 
 El botón de la laptop en Home abre el **simulador de la Mac**: muestra su pantalla y permite simular quién entra (desconocido, dueño, familia o una foto real).
 
+## App de la Mac (FaceApp Mac)
+
+Vive en la barra de menú (ícono de Face ID) y no aparece en el Dock.
+
+1. **Al iniciar sesión** (o al desbloquear la pantalla con la contraseña) toma una foto con la cámara y la compara con los rostros del dueño y la familia que se registraron en el iPhone.
+2. **Si te reconoce**, muestra "Bienvenido" y avisa al iPhone.
+3. **Si no te reconoce** (o no se ve ningún rostro), cubre todas las pantallas, desactiva Dock, menú, Cmd+Tab, Forzar salida y Cerrar sesión, oculta las apps y el Finder, guarda la foto en `~/Library/Application Support/IdentityFaceMac/Intrusos` y manda la alerta con la foto al iPhone.
+4. **Desde el iPhone**: Aceptar libera la Mac y manda la foto a la Papelera; Rechazar la deja bloqueada. En la pantalla de bloqueo, el dueño puede tocar "Soy yo" para que vuelva a verificar su rostro.
+5. Desde el iPhone también se puede: bloquear apps, archivos, atajos y notificaciones por separado, bloquear toda la Mac, mandar mensajes que aparecen en la pantalla, tomar fotos y ver la actividad (qué app está al frente y cuánto se usó cada una hoy).
+
+**Mientras no haya un rostro del dueño registrado, la Mac no bloquea a nadie**, para no dejarte fuera.
+
+### Primera vez
+
+1. Abre el esquema **IdentityFaceMac** en Xcode y córrelo (o copia `IdentityFaceMac.app` a Aplicaciones).
+2. En la ventana de FaceApp Mac: permite la **Cámara**, la **Accesibilidad** (para bloquear atajos) y activa **Abrir FaceApp al iniciar sesión**.
+3. En el iPhone: toca tu inicial (Ajustes) → **Vincular Mac** y escanea el código QR. También puedes tocar "Copiar enlace" en la Mac y pegarlo en el iPhone.
+4. En el iPhone, pestaña **Face ID**: registra tu rostro (3 a 6 fotos). Se manda solo a la Mac.
+5. En la Mac, **Probar reconocimiento (sin bloquear)** para ver si te reconoce.
+
+### Notificaciones
+
+macOS no permite activar "No molestar" desde una app. Para que el bloqueo de notificaciones funcione, crea dos atajos en la app **Atajos** de la Mac: **FaceApp silenciar** (activa No molestar) y **FaceApp avisos** (lo desactiva).
+
+### Para desarrollo
+
+En las compilaciones Debug, **Cmd + Opción + Mayús + U** quita el bloqueo de pantalla, por si algo falla mientras pruebas.
+
+## Conexión iPhone ↔ Mac
+
+- Por la **red Wi-Fi local**: la Mac se anuncia con Bonjour (`_identityface._tcp`) y el iPhone la busca. No hacen falta cuentas ni servidores.
+- Se vinculan con un **código QR** que trae una llave secreta de 32 bytes. Cada mensaje va cifrado con **ChaCha20-Poly1305** (CryptoKit), y lleva el reto de la conexión y un contador para que nadie pueda repetir mensajes viejos. Si alguien en la red no tiene la llave, la conexión se corta.
+- Limitación actual: el iPhone y la Mac tienen que estar en la misma red, y la alerta llega mientras la app del iPhone está abierta o recién usada. Para recibir alertas desde cualquier lugar hace falta CloudKit (cuenta de Apple Developer) o un servidor con notificaciones push.
+
 ## Cómo está hecho
 
 ```
-IdentityFaceApp/
+Shared/                              Código que usan las dos apps
+├── LinkModels.swift                 Mensajes entre iPhone y Mac, rostros, vinculación
+├── LinkChannel.swift                Conexión cifrada (Network + CryptoKit)
+├── FaceCore.swift                   Análisis biométrico con Vision
+└── Keychain.swift                   Llavero
+
+IdentityFaceMac/                     App de la Mac
+├── Agent.swift                      Verifica al iniciar sesión, bloquea y responde al iPhone
+├── CameraCapture.swift              Foto con la cámara (AVFoundation)
+├── LockController.swift             Bloqueo de pantalla, apps, archivos, atajos y notificaciones
+├── ActivityTracker.swift            Tiempo de uso por app
+├── LinkServer.swift                 Servidor Bonjour
+└── MacViews.swift                   Ajustes con código QR y pantalla de bloqueo
+
+IdentityFaceApp/                     App del iPhone
 ├── MyApp.swift, RootView.swift      Entrada de la app y pestañas
 ├── Models/                          Modelos (Mac, personas, entradas, banco) y datos de ejemplo
 ├── Services/
 │   ├── AppStore.swift               Estado de la app y toda la lógica; se guarda en JSON cifrado
-│   ├── FaceAnalyzer.swift           Análisis biométrico con Vision (detecta, recorta y compara rostros)
-│   ├── MacConnection.swift          Protocolo para hablar con la Mac + Mac simulada
+│   ├── FaceAnalyzer.swift           Fotos del iPhone → análisis compartido (FaceCore)
+│   ├── MacConnection.swift          Conexión con la Mac real (Bonjour) y Mac de demostración
 │   ├── NotificationService.swift    Alerta de intruso con Aceptar/Rechazar y recordatorios de pago
 │   └── Formatters.swift             Quetzales y fechas en español
 └── Views/                           Home, FaceID, Days, Bank, Mac y componentes
@@ -45,7 +93,6 @@ IdentityFaceApp/
 
 ## Pendiente
 
-- **Agente de macOS**: la app que corre en la Mac al iniciar sesión, toma la foto, aplica los bloqueos y muestra los mensajes. Hoy la Mac está simulada con `SimulatedMacConnection`.
-- **Conexión real iPhone ↔ Mac** (por ejemplo CloudKit o push notifications con un servidor) implementando `MacConnection`.
+- **Alertas desde cualquier lugar** (fuera de la red Wi-Fi): CloudKit o un servidor con notificaciones push.
 - Afinar el reconocimiento: el análisis actual usa "feature prints" de Vision; un modelo de reconocimiento facial dedicado será más preciso.
 - Conectar Bank con datos reales del banco / Apple Pay.

@@ -1,66 +1,6 @@
 import Foundation
 
-// MARK: - Mac
-
-/// Estado general de la Mac que protege la app.
-enum MacStatus: String, Codable {
-    /// En línea y protegida.
-    case protected
-    /// Alguien acaba de poner la contraseña: se toma la foto y se analiza.
-    case scanning
-    /// Bloqueada por completo (rostro no reconocido o bloqueo manual).
-    case locked
-}
-
-/// Partes de la Mac que se pueden bloquear sin bloquear toda la computadora.
-enum MacPart: String, Codable, CaseIterable, Identifiable {
-    case apps, files, shortcuts, notifications
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .apps: "Aplicaciones"
-        case .files: "Archivos"
-        case .shortcuts: "Atajos"
-        case .notifications: "Notificaciones"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .apps: "Nadie puede abrir apps"
-        case .files: "Finder y carpetas ocultos"
-        case .shortcuts: "Teclas y Spotlight desactivados"
-        case .notifications: "Sin avisos en pantalla"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .apps: "square.grid.2x2"
-        case .files: "folder"
-        case .shortcuts: "keyboard"
-        case .notifications: "bell"
-        }
-    }
-
-    /// Texto que se muestra en la pantalla de la Mac cuando está activo.
-    var macBadge: String {
-        switch self {
-        case .apps: "Apps bloqueadas"
-        case .files: "Archivos bloqueados"
-        case .shortcuts: "Atajos desactivados"
-        case .notifications: "Notificaciones en silencio"
-        }
-    }
-}
-
 // MARK: - Rostros
-
-enum FaceRole: String, Codable {
-    case owner, family
-}
 
 /// Una persona que puede entrar a la Mac (el dueño o alguien de la familia).
 struct Person: Identifiable, Codable, Hashable {

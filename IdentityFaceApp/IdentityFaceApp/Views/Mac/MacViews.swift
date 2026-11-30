@@ -60,6 +60,7 @@ struct MacSimulatorView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var pickerItem: PhotosPickerItem?
+    @State private var showPair = false
 
     var body: some View {
         NavigationStack {
@@ -71,6 +72,9 @@ struct MacSimulatorView: View {
                         .padding(8)
                         .background(Color(hex: 0x2A2C31), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+                    ConnectionCard(showPair: $showPair)
+
+                    if store.mac.isSimulated {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Simular un inicio de sesión").font(.headline)
                         Text("Así reacciona la Mac después de que alguien pone la contraseña.")
@@ -104,6 +108,7 @@ struct MacSimulatorView: View {
                             .foregroundStyle(Color.appMuted)
                     }
                     .card()
+                    }
 
                     VStack(alignment: .leading, spacing: 10) {
                         FlowStep(n: 1, title: "Contraseña", text: "La Mac pide la contraseña normal de macOS.")
@@ -121,6 +126,7 @@ struct MacSimulatorView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } }
             }
+            .sheet(isPresented: $showPair) { PairMacView() }
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
                 Task {
@@ -131,6 +137,62 @@ struct MacSimulatorView: View {
                 }
             }
         }
+    }
+}
+
+/// Estado de la conexión con la Mac real (o aviso de modo demostración).
+struct ConnectionCard: View {
+    @Environment(AppStore.self) private var store
+    @Binding var showPair: Bool
+    @State private var confirmUnpair = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if store.mac.isSimulated {
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "laptopcomputer.trianglebadge.exclamationmark", color: .appAmber, size: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Modo demostración").font(.subheadline.bold())
+                        Text("Todavía no hay una Mac vinculada. Abre FaceApp Mac y escanea su código.")
+                            .font(.caption).foregroundStyle(Color.appMuted)
+                    }
+                }
+                Button { showPair = true } label: { Label("Vincular mi Mac", systemImage: "qrcode.viewfinder") }
+                    .buttonStyle(.wide(.blue))
+            } else {
+                HStack(spacing: 12) {
+                    IconBadge(systemName: store.macOnline ? "wifi" : "wifi.slash", color: store.macOnline ? .appGreen : .appRed, size: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.data.macName).font(.subheadline.bold())
+                        Text(store.connectionText).font(.caption).foregroundStyle(Color.appMuted)
+                    }
+                    Spacer()
+                }
+                if let report = store.macReport {
+                    VStack(alignment: .leading, spacing: 6) {
+                        CheckRow(ok: report.facesWithPhotos > 0, text: report.facesWithPhotos > 0 ? "\(report.facesWithPhotos) rostros sincronizados" : "La Mac todavía no tiene rostros: registra el tuyo en Face ID")
+                        CheckRow(ok: report.cameraAllowed, text: report.cameraAllowed ? "Cámara de la Mac permitida" : "Falta permitir la cámara en la Mac")
+                        CheckRow(ok: report.accessibilityAllowed, text: report.accessibilityAllowed ? "Bloqueo de atajos disponible" : "Para bloquear atajos, permite Accesibilidad en la Mac")
+                    }
+                }
+                Button("Desvincular", role: .destructive) { confirmUnpair = true }
+                    .font(.footnote)
+            }
+        }
+        .card()
+        .confirmationDialog("¿Desvincular \(store.data.macName)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button("Desvincular", role: .destructive) { store.unpair() }
+        }
+    }
+}
+
+private struct CheckRow: View {
+    let ok: Bool
+    let text: String
+    var body: some View {
+        Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+            .font(.caption)
+            .foregroundStyle(ok ? Color.appGreen : Color.appAmber)
     }
 }
 

@@ -46,6 +46,12 @@ struct RootView: View {
         .sheet(isPresented: $store.showMacSimulator) {
             MacSimulatorView()
         }
+        .onOpenURL { url in
+            // Enlace identityface://pair?… (desde la Mac con "Copiar enlace" o AirDrop).
+            if let info = PairingInfo(link: url.absoluteString) {
+                store.pair(with: info)
+            }
+        }
     }
 }
 

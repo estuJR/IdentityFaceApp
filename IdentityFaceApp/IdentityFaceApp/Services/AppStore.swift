@@ -74,7 +74,12 @@ enum Visitor: Hashable {
 @Observable
 final class AppStore {
     // MARK: Estado guardado
-    var data: AppData { didSet { save() } }
+    var data: AppData {
+        didSet {
+            save()
+            syncFacesIfNeeded()
+        }
+    }
 
     // MARK: Estado de la interfaz (no se guarda)
     var selectedTab: AppTab = .home
@@ -85,14 +90,26 @@ final class AppStore {
     /// Nombre que aparece en la Mac como "Bienvenido, …".
     var welcomeName: String?
     var isBusy = false
+    /// Estado de la conexión con la Mac (para que las pantallas se actualicen).
+    private(set) var macOnline = false
+    private(set) var connectionText = ""
+    private(set) var macReport: StatusReport?
 
-    let mac: MacConnection
+    private(set) var mac: MacConnection
+    private var lastSynced: ([FaceProfile], Double)?
+    private static let pairingAccount = "mac-pairing"
     private let fileURL: URL
     private let inMemory: Bool
     private var toastTask: Task<Void, Never>?
 
-    init(mac: MacConnection = SimulatedMacConnection(), inMemory: Bool = false) {
-        self.mac = mac
+    init(mac: MacConnection? = nil, inMemory: Bool = false) {
+        if let mac {
+            self.mac = mac
+        } else if !inMemory, let pairing = Keychain.loadCodable(PairingInfo.self, account: Self.pairingAccount) {
+            self.mac = NetworkMacConnection(pairing: pairing)
+        } else {
+            self.mac = SimulatedMacConnection()
+        }
         self.inMemory = inMemory
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -119,6 +136,120 @@ final class AppStore {
             self.showBanner = false
             self.showIntruderAlert = true
         }
+        attach()
+    }
+
+    // MARK: - Conexión con la Mac
+
+    var isPaired: Bool { !mac.isSimulated }
+
+    private func attach() {
+        mac.onStateChange = { [weak self] in
+            guard let self else { return }
+            let wasOnline = self.macOnline
+            self.macOnline = self.mac.isOnline
+            self.connectionText = self.mac.connectionText
+            if self.macOnline && !wasOnline {
+                self.lastSynced = nil
+                self.syncFacesIfNeeded()
+                Task { await self.refreshActivity() }
+            }
+        }
+        mac.onEvent = { [weak self] message in self?.handle(message) }
+        mac.start()
+        macOnline = mac.isOnline
+        connectionText = mac.connectionText
+    }
+
+    /// Vincula la Mac con los datos del código QR.
+    func pair(with info: PairingInfo) {
+        Keychain.saveCodable(info, account: Self.pairingAccount)
+        mac.stop()
+        mac = NetworkMacConnection(pairing: info)
+        data.macName = info.macName
+        data.macStatus = .protected
+        data.lockedParts = []
+        attach()
+        flash("Vinculado con \(info.macName).")
+    }
+
+    func unpair() {
+        Keychain.delete(account: Self.pairingAccount)
+        mac.stop()
+        mac = SimulatedMacConnection()
+        macReport = nil
+        data.macStatus = .protected
+        data.lockedParts = []
+        attach()
+        flash("Mac desvinculada.")
+    }
+
+    /// Manda los rostros a la Mac cuando cambian (o al conectarse).
+    private func syncFacesIfNeeded() {
+        guard macOnline, !mac.isSimulated else { return }
+        let profiles = data.people.map(\.faceProfile)
+        if let lastSynced, lastSynced.0 == profiles, lastSynced.1 == data.matchThreshold { return }
+        lastSynced = (profiles, data.matchThreshold)
+        mac.syncFaces(profiles, threshold: data.matchThreshold)
+    }
+
+    /// Lo que manda la Mac real.
+    private func handle(_ message: LinkMessage) {
+        switch message {
+        case .status(let report):
+            macReport = report
+            data.macName = report.macName
+            data.macStatus = report.status
+            data.lockedParts = Set(report.lockedParts)
+            if report.pendingEventID == nil, data.pendingPhotoID != nil {
+                // Ya se decidió (en la Mac con el rostro del dueño, o desde otro lado).
+                if let i = data.entries.firstIndex(where: { $0.photoID == data.pendingPhotoID && $0.kind == .pending }) {
+                    data.entries[i].kind = report.status == .locked ? .rejected : .accepted
+                }
+                data.pendingPhotoID = nil
+                showBanner = false
+                showIntruderAlert = false
+            }
+
+        case .login(let report):
+            if let name = report.personName {
+                let kind: EntryKind = report.role == .owner ? .recognized : .family
+                data.entries.insert(LoginEntry(date: report.date, title: "\(name) entró", kind: kind), at: 0)
+                recordLogin(on: report.date)
+            } else if report.lockedMac {
+                guard !data.photos.contains(where: { $0.id == report.id }) else {
+                    if data.pendingPhotoID == report.id { showBanner = true }
+                    return
+                }
+                data.photos.insert(CapturedPhoto(id: report.id, date: report.date, subject: .unknown, imageData: report.photoJPEG), at: 0)
+                data.pendingPhotoID = report.id
+                data.macStatus = .locked
+                data.entries.insert(LoginEntry(date: report.date, title: "Rostro desconocido", kind: .pending, photoID: report.id), at: 0)
+                showBanner = true
+                NotificationService.shared.notifyIntruder(photoID: report.id, macName: data.macName)
+            } else if let note = report.note {
+                flash(note)
+            }
+
+        case .activity(let report):
+            apply(MacActivity(report))
+
+        default:
+            break
+        }
+    }
+
+    private func recordLogin(on date: Date) {
+        let key = DateText.dayKey(date)
+        var day = data.usageByDay[key] ?? DayUsage(hours: 0, firstLogin: nil, sleep: nil, topApps: [])
+        if day.firstLogin == nil { day.firstLogin = date }
+        data.usageByDay[key] = day
+    }
+
+    private func perform(_ action: @escaping () async throws -> Void) {
+        Task {
+            do { try await action() } catch { flash(error.localizedDescription) }
+        }
     }
 
     private func save() {
@@ -144,7 +275,8 @@ final class AppStore {
     var visiblePhotos: [CapturedPhoto] { data.photos.filter { !$0.inTrash } }
 
     var statusText: String {
-        switch data.macStatus {
+        if !mac.isSimulated && !macOnline { return "Sin conexión · \(connectionText)" }
+        return switch data.macStatus {
         case .scanning: "Verificando rostro…"
         case .locked: data.pendingPhotoID != nil ? "Bloqueada · esperando tu decisión" : "Bloqueada por ti"
         case .protected: anyPartLocked ? "En línea · bloqueo parcial activo" : "Protegida · en línea"
@@ -156,19 +288,19 @@ final class AppStore {
     func toggle(_ part: MacPart) {
         let locked = !data.lockedParts.contains(part)
         if locked { data.lockedParts.insert(part) } else { data.lockedParts.remove(part) }
-        Task { try? await mac.setLocked(part, locked: locked) }
+        perform { try await self.mac.setLocked(part, locked: locked) }
     }
 
     func lockEntireMac() {
         data.macStatus = .locked
-        Task { try? await mac.lockEntireMac() }
+        perform { try await self.mac.lockEntireMac() }
         flash("Mac bloqueada por completo.")
     }
 
     func unlockMac() {
         if data.pendingPhotoID != nil { decide(accept: true); return }
         data.macStatus = .protected
-        Task { try? await mac.unlock() }
+        perform { try await self.mac.unlock() }
         flash("Mac desbloqueada.")
     }
 
@@ -180,7 +312,7 @@ final class AppStore {
         let msg = MacMessage(date: .now, text: text)
         data.currentMessage = msg
         data.messages.insert(msg, at: 0)
-        Task { try? await mac.show(message: text) }
+        perform { try await self.mac.show(message: text) }
         flash("Mensaje enviado a la Mac.")
     }
 
@@ -195,7 +327,7 @@ final class AppStore {
             let photo = try await mac.takePhoto()
             data.photos.insert(photo, at: 0)
         } catch {
-            flash("No se pudo tomar la foto.")
+            flash(error.localizedDescription)
         }
     }
 
@@ -208,12 +340,16 @@ final class AppStore {
 
     func refreshActivity() async {
         if let activity = try? await mac.fetchActivity() {
-            data.activity = activity
-            var today = data.usageByDay[DateText.dayKey(.now)] ?? DayUsage(hours: 0, firstLogin: nil, sleep: nil, topApps: [])
-            today.topApps = activity.usage
-            today.hours = Double(activity.totalMinutes) / 60
-            data.usageByDay[DateText.dayKey(.now)] = today
+            apply(activity)
         }
+    }
+
+    private func apply(_ activity: MacActivity) {
+        data.activity = activity
+        var today = data.usageByDay[DateText.dayKey(.now)] ?? DayUsage(hours: 0, firstLogin: nil, sleep: nil, topApps: [])
+        today.topApps = activity.usage
+        today.hours = Double(activity.totalMinutes) / 60
+        data.usageByDay[DateText.dayKey(.now)] = today
     }
 
     // MARK: - Face ID
@@ -318,12 +454,12 @@ final class AppStore {
         if accept {
             if let i = data.photos.firstIndex(where: { $0.id == id }) { data.photos[i].inTrash = true }
             data.macStatus = .protected
-            Task { try? await mac.unlock() }
             flash("Mac liberada. La foto se envió a la papelera.")
         } else {
             data.macStatus = .locked
             flash("La Mac sigue bloqueada. La foto quedó guardada.")
         }
+        perform { try await self.mac.decide(eventID: id, accept: accept) }
     }
 
     // MARK: - Bank

@@ -311,6 +311,7 @@ struct PhotoDetailSheet: View {
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
     @State private var confirmReset = false
+    @State private var showPair = false
 
     var body: some View {
         @Bindable var store = store
@@ -339,9 +340,22 @@ struct SettingsView: View {
             } footer: {
                 Text("Mientras más estricto, más difícil que alguien parecido sea aceptado, pero también puede rechazarte a ti con mala luz.")
             }
-            Section("Mac") {
-                Button("Abrir simulador de la Mac") { store.showMacSimulator = true }
-                LabeledContent("Conexión", value: store.mac.isOnline ? "En línea (simulada)" : "Sin conexión")
+            Section {
+                if store.isPaired {
+                    LabeledContent("Mac", value: store.data.macName)
+                    LabeledContent("Conexión", value: store.connectionText)
+                    Button("Ver la Mac") { store.showMacSimulator = true }
+                    Button("Desvincular Mac", role: .destructive) { store.unpair() }
+                } else {
+                    Button("Vincular Mac") { showPair = true }
+                    Button("Abrir Mac de demostración") { store.showMacSimulator = true }
+                }
+            } header: {
+                Text("Mac")
+            } footer: {
+                Text(store.isPaired
+                     ? "El iPhone y la Mac se comunican por la red Wi-Fi, con todo cifrado."
+                     : "Instala FaceApp Mac en tu computadora y escanea su código QR.")
             }
             Section {
                 Button("Borrar todos los datos", role: .destructive) { confirmReset = true }
@@ -350,6 +364,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
         .navigationTitle("Ajustes")
+        .sheet(isPresented: $showPair) { PairMacView() }
         .confirmationDialog("¿Borrar rostros, fotos, entradas y movimientos? No se puede deshacer.", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Borrar todo", role: .destructive) { store.eraseAllData() }
         }

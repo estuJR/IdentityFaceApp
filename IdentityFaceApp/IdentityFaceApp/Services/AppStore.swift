@@ -133,6 +133,8 @@ final class AppStore {
         if !loaded.people.contains(where: { $0.role == .owner }) {
             loaded.people.insert(Person(name: loaded.ownerName, relation: "Dueño", role: .owner, palette: .blue), at: 0)
         }
+        // Un límite muy estricto deja fuera al propio dueño (la cámara de la Mac ve distinto a la del iPhone).
+        if loaded.matchThreshold < 0.30 { loaded.matchThreshold = 0.45 }
         data = loaded
         save()
 

@@ -235,9 +235,14 @@ final class Agent {
 
     /// Cuando te reconoce con mucha seguridad, guarda esa huella (tomada con la cámara de ESTA Mac)
     /// para reconocerte mejor con su luz. Máximo una cada 30 min y 10 por persona.
-    private func learn(_ result: Recognition) {
-        guard let person = result.profile, result.distance <= Float(threshold) * 0.75 else { return }
-        if let last = lastLearned[person.id], Date().timeIntervalSince(last) < 1800 { return }
+    /// `confirmed`: la persona tocó "Soy yo" y pasó el reconocimiento, así que se aprende aunque no sea con mucha seguridad.
+    private func learn(_ result: Recognition, confirmed: Bool = false) {
+        guard let person = result.profile else { return }
+        guard confirmed || result.distance <= Float(threshold) * 0.85 else { return }
+        // Mientras tenga pocas huellas de esta cámara, aprende más seguido.
+        let known = learnedPrints[person.id]?.count ?? 0
+        let wait: TimeInterval = known < 5 ? 120 : 1800
+        if let last = lastLearned[person.id], Date().timeIntervalSince(last) < wait { return }
         lastLearned[person.id] = .now
         var prints = learnedPrints[person.id] ?? []
         prints.append(result.print)
@@ -345,7 +350,7 @@ final class Agent {
             if let person = match.profile {
                 if let pendingEvent { trashPhoto(of: pendingEvent.id) }
                 unlock(note: nil)
-                learn(match)
+                learn(match, confirmed: true)
                 welcome(person, distance: match.distance)
             } else {
                 lockScreenNote = "No te reconocí. Pide que te acepten desde el iPhone."

@@ -340,7 +340,7 @@ struct SettingsView: View {
             Section {
                 VStack(alignment: .leading) {
                     Text("Sensibilidad del reconocimiento")
-                    Slider(value: $store.data.matchThreshold, in: 0.2...1.0, step: 0.05) {
+                    Slider(value: $store.data.matchThreshold, in: 0.30...0.80, step: 0.05) {
                         Text("Sensibilidad")
                     } minimumValueLabel: {
                         Text("Estricto").font(.caption2)

@@ -74,10 +74,20 @@ struct SettingsView: View {
                         Button("Olvidar") { forgetting = source }
                     }
                 }
-                if !agent.ownerHasFace {
+                if agent.needsRescan {
+                    Text("Mejoramos el reconocimiento: vuelve a escanear los rostros en el iPhone (Face ID → tu nombre → Volver a escanear). Mientras tanto la Mac no bloquea a nadie.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else if !agent.ownerHasFace {
                     Text("Registra tu rostro en el iPhone (pestaña Face ID). Mientras no haya un rostro del dueño, la Mac no bloquea a nadie.")
                         .font(.caption)
                         .foregroundStyle(.orange)
+                }
+                LabeledContent("Aprendido con esta cámara", value: "\(agent.learnedCount) huellas")
+                LabeledContent("Rostros rechazados", value: "\(agent.rejectedPrints.count)")
+                if agent.learnedCount > 0 || !agent.rejectedPrints.isEmpty {
+                    Button("Borrar lo aprendido y los rechazados") { agent.resetLearning() }
+                        .font(.caption)
                 }
                 Button(agent.isTesting ? "Mirando a la cámara…" : "Probar reconocimiento (sin bloquear)") {
                     Task {

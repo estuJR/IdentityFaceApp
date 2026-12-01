@@ -64,6 +64,14 @@ Si la Mac no tenía internet cuando detectó al intruso, guarda la alerta y la m
 
 Solo en las compilaciones **Debug** (las que se corren desde Xcode), **Cmd + Opción + Mayús + U** quita el bloqueo. La versión final (Release) no tiene ese atajo.
 
+### Cómo reconoce
+
+- Se recorta **solo la cara** (sin fondo ni pelo) y se compara en **escala de grises**, para que no influyan el cuarto ni la luz.
+- Para dejar pasar a alguien, la cara tiene que parecerse en promedio a **sus 3 huellas más parecidas**, no a una sola.
+- Cuando la Mac te reconoce con mucha seguridad (o tocas "Soy yo"), guarda esa huella tomada con **su propia cámara** (máximo 10 por persona) y te reconoce mejor con su luz.
+- Si **rechazas** a alguien desde el iPhone, la Mac recuerda su cara: si alguien se parece más a un rechazado que al dueño, no entra.
+- Ajusta el límite en el iPhone: Ajustes → Sensibilidad del reconocimiento (Estricto ↔ Flexible).
+
 ## Conexión iPhone ↔ Mac
 
 - Por la **red Wi-Fi local**: la Mac se anuncia con Bonjour (`_identityface._tcp`) y el iPhone la busca. No hacen falta cuentas ni servidores.

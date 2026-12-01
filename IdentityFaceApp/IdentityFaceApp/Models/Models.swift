@@ -16,8 +16,14 @@ struct Person: Identifiable, Codable, Hashable {
     /// Fotos registradas cuando se creó con datos de ejemplo.
     var samplePhotoCount: Int = 0
     var canEnter: Bool = true
+    /// Versión del análisis con que se escaneó (nil = versión 1, antes de la mejora).
+    var printVersion: Int?
 
     var photoCount: Int { max(featurePrints.count, samplePhotoCount) }
+    /// Tiene rostro escaneado con la versión actual del análisis.
+    var hasCurrentFace: Bool { !featurePrints.isEmpty && (printVersion ?? 1) == FaceCore.printVersion }
+    /// Tiene rostro, pero de la versión vieja: hay que volver a escanear.
+    var needsRescan: Bool { !featurePrints.isEmpty && !hasCurrentFace }
 }
 
 // MARK: - Entradas a la Mac

@@ -37,13 +37,15 @@ struct HomeView: View {
                             if store.data.pendingPhotoID != nil { store.showIntruderAlert = true }
                         }
 
-                    if store.owner?.featurePrints.isEmpty ?? true {
+                    if !(store.owner?.hasCurrentFace ?? false) {
                         Button { enrollingOwner = true } label: {
                             HStack(spacing: 12) {
                                 IconBadge(systemName: "faceid", color: .appBlue, size: 38)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Configura tu rostro").font(.subheadline.bold()).foregroundStyle(Color.appInk)
-                                    Text("Así la Mac te reconoce y solo bloquea a los desconocidos.")
+                                    Text(store.owner?.needsRescan == true ? "Vuelve a escanear tu rostro" : "Configura tu rostro").font(.subheadline.bold()).foregroundStyle(Color.appInk)
+                                    Text(store.owner?.needsRescan == true
+                                         ? "Mejoramos el reconocimiento para que no deje pasar a quien se parece a ti."
+                                         : "Así la Mac te reconoce y solo bloquea a los desconocidos.")
                                         .font(.caption).foregroundStyle(Color.appMuted)
                                 }
                                 Spacer()

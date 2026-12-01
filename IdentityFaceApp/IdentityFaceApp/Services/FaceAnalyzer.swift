@@ -30,7 +30,7 @@ enum FaceAnalyzer {
 
 extension Person {
     var faceProfile: FaceProfile {
-        FaceProfile(id: id, name: name, role: role, canEnter: canEnter, featurePrints: featurePrints)
+        FaceProfile(id: id, name: name, role: role, canEnter: canEnter, featurePrints: featurePrints, printVersion: printVersion)
     }
 }
 

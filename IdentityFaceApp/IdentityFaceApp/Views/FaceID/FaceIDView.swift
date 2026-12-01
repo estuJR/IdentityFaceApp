@@ -16,20 +16,21 @@ struct FaceIDView: View {
                     SectionHeader("ID Owner")
                     if let owner = store.owner {
                         Button {
-                            if owner.featurePrints.isEmpty { enrolling = owner } else { editing = owner }
+                            if owner.hasCurrentFace { editing = owner } else { enrolling = owner }
                         } label: {
                             HStack(spacing: 14) {
                                 FaceThumb(person: owner, size: 64)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(owner.name).font(.system(size: 17, weight: .semibold))
-                                    Text(owner.featurePrints.isEmpty ? "Dueño · rostro sin configurar" : "Dueño · \(owner.featurePrints.count) ángulos guardados")
+                                    Text(owner.hasCurrentFace ? "Dueño · \(owner.featurePrints.count) ángulos guardados"
+                                         : owner.needsRescan ? "Dueño · mejoramos el reconocimiento" : "Dueño · rostro sin configurar")
                                         .font(.footnote).foregroundStyle(Color.appMuted)
-                                    Pill(text: owner.featurePrints.isEmpty ? "Configurar rostro" : "Rostro activo",
-                                         style: owner.featurePrints.isEmpty ? .neutral : .ok)
+                                    Pill(text: owner.hasCurrentFace ? "Rostro activo" : owner.needsRescan ? "Vuelve a escanear" : "Configurar rostro",
+                                         style: owner.hasCurrentFace ? .ok : .neutral)
                                 }
                                 Spacer()
-                                Image(systemName: owner.featurePrints.isEmpty ? "faceid" : "chevron.right")
-                                    .foregroundStyle(owner.featurePrints.isEmpty ? Color.appBlue : Color.appMuted)
+                                Image(systemName: owner.hasCurrentFace ? "chevron.right" : "faceid")
+                                    .foregroundStyle(owner.hasCurrentFace ? Color.appMuted : Color.appBlue)
                             }
                             .card()
                         }
@@ -52,7 +53,11 @@ struct FaceIDView: View {
                                         Text(person.relation).font(.caption).foregroundStyle(Color.appMuted)
                                     }
                                     Spacer()
-                                    Pill(text: person.canEnter ? "Puede entrar" : "Sin acceso", style: person.canEnter ? .ok : .bad)
+                                    if person.needsRescan {
+                                        Pill(text: "Vuelve a escanear", style: .neutral)
+                                    } else {
+                                        Pill(text: person.canEnter ? "Puede entrar" : "Sin acceso", style: person.canEnter ? .ok : .bad)
+                                    }
                                 }
                                 .padding(.vertical, 11)
                                 .contentShape(Rectangle())
@@ -181,7 +186,8 @@ struct PersonDetailSheet: View {
                         }
                     }
                     Section {
-                        LabeledContent("Rostro", value: person.featurePrints.isEmpty ? "Sin configurar" : "\(person.featurePrints.count) ángulos guardados")
+                        LabeledContent("Rostro", value: person.hasCurrentFace ? "\(person.featurePrints.count) ángulos guardados"
+                                       : person.needsRescan ? "Hay que volver a escanear" : "Sin configurar")
                         if person.role == .family {
                             Toggle("Puede entrar a la Mac", isOn: Binding(
                                 get: { person.canEnter },
@@ -194,7 +200,7 @@ struct PersonDetailSheet: View {
                         Button {
                             scanning = true
                         } label: {
-                            Label(person.featurePrints.isEmpty ? "Configurar rostro" : "Volver a escanear rostro", systemImage: "faceid")
+                            Label(person.hasCurrentFace ? "Volver a escanear rostro" : person.needsRescan ? "Volver a escanear (versión mejorada)" : "Configurar rostro", systemImage: "faceid")
                         }
                     } footer: {
                         Text("Si la Mac no te reconoce bien (por ejemplo con otra luz o con lentes), vuelve a escanear el rostro.")

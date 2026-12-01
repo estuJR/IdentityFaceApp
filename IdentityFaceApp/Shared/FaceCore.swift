@@ -34,6 +34,10 @@ struct FaceSample: Sendable {
 enum FaceCore {
     /// Distancia por defecto debajo de la cual se considera la misma persona.
     nonisolated static let defaultThreshold: Float = 0.55
+    /// Versión del análisis. v2: recorte ajustado a la cara (sin fondo ni pelo) y en escala de grises.
+    nonisolated static let printVersion = 2
+    /// Con cuántas huellas de la persona se promedia (las más parecidas).
+    nonisolated static let votes = 3
 
     /// `allowMultiple`: en la Mac se analiza la cara más grande aunque haya más gente detrás.
     nonisolated static func analyze(_ cgImage: CGImage, allowMultiple: Bool = false) throws -> FaceSample {
@@ -44,11 +48,16 @@ enum FaceCore {
         if faces.count > 1 && !allowMultiple { throw FaceAnalyzerError.multipleFaces(faces.count) }
         let face = faces.max { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height }!
 
-        let crop = cropRect(for: face.boundingBox, width: cgImage.width, height: cgImage.height)
-        guard let faceImage = cgImage.cropping(to: crop) else { throw FaceAnalyzerError.invalidImage }
+        // Miniatura con un poco de margen (se ve mejor); huella solo con la cara, en gris.
+        let wide = cropRect(for: face.boundingBox, width: cgImage.width, height: cgImage.height, marginX: 0.25, marginY: 0.25)
+        let tight = cropRect(for: face.boundingBox, width: cgImage.width, height: cgImage.height, marginX: 0.02, marginY: 0.0)
+        guard let faceImage = cgImage.cropping(to: wide),
+              let faceOnly = cgImage.cropping(to: tight),
+              let gray = grayscale(resized(faceOnly, maxSide: 320))
+        else { throw FaceAnalyzerError.invalidImage }
 
         let printRequest = VNGenerateImageFeaturePrintRequest()
-        try VNImageRequestHandler(cgImage: faceImage, options: [:]).perform([printRequest])
+        try VNImageRequestHandler(cgImage: gray, options: [:]).perform([printRequest])
         guard let observation = printRequest.results?.first,
               let data = try? NSKeyedArchiver.archivedData(withRootObject: observation, requiringSecureCoding: true)
         else { throw FaceAnalyzerError.featurePrintFailed }
@@ -69,17 +78,28 @@ enum FaceCore {
         }
     }
 
-    /// La persona con permiso de entrar más parecida a la huella. `profile` es nil si nadie pasa el límite.
-    nonisolated static func bestMatch(for sample: Data, among profiles: [FaceProfile], threshold: Float) -> (profile: FaceProfile?, distance: Float) {
+    /// Calificación de parecido con una persona: promedio de sus `votes` huellas más parecidas.
+    /// Así no basta con parecerse a UNA foto (por ejemplo, alguien de la familia con rasgos similares).
+    nonisolated static func score(_ sample: Data, against prints: [Data]) -> Float {
+        let distances = prints.compactMap { distance(sample, $0) }.sorted()
+        guard !distances.isEmpty else { return .infinity }
+        let best = distances.prefix(min(votes, distances.count))
+        return best.reduce(0, +) / Float(best.count)
+    }
+
+    /// La persona con permiso de entrar más parecida a la huella. `profile` es nil si nadie pasa el límite,
+    /// o si la cara se parece más a alguien que el dueño ya rechazó (`rejected`).
+    nonisolated static func bestMatch(for sample: Data, among profiles: [FaceProfile], threshold: Float,
+                                      rejected: [Data] = []) -> (profile: FaceProfile?, distance: Float) {
         var best: (FaceProfile, Float)?
-        for profile in profiles where profile.canEnter {
-            for print in profile.featurePrints {
-                guard let d = distance(sample, print) else { continue }
-                if best == nil || d < best!.1 { best = (profile, d) }
-            }
+        for profile in profiles where profile.canEnter && profile.hasCurrentPrints {
+            let s = score(sample, against: profile.featurePrints)
+            if best == nil || s < best!.1 { best = (profile, s) }
         }
         guard let best else { return (nil, .infinity) }
-        return (best.1 <= threshold ? best.0 : nil, best.1)
+        let closestRejected = rejected.compactMap { distance(sample, $0) }.min() ?? .infinity
+        let accepted = best.1 <= threshold && best.1 < closestRejected
+        return (accepted ? best.0 : nil, best.1)
     }
 
     // MARK: - Imágenes (sin UIKit ni AppKit, sirve en las dos plataformas)
@@ -106,16 +126,25 @@ enum FaceCore {
         return ctx.makeImage() ?? image
     }
 
+    /// Escala de grises: así pesa menos la luz y el color del cuarto.
+    nonisolated private static func grayscale(_ image: CGImage) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return ctx.makeImage()
+    }
+
     nonisolated private static func unarchive(_ data: Data) -> VNFeaturePrintObservation? {
         try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: data)
     }
 
     /// Convierte el rectángulo normalizado de Vision (origen abajo-izquierda) a píxeles,
-    /// agrandándolo un 25 % para incluir todo el rostro.
-    nonisolated private static func cropRect(for box: CGRect, width: Int, height: Int) -> CGRect {
+    /// con el margen pedido (0.25 = 25 % más grande por lado).
+    nonisolated private static func cropRect(for box: CGRect, width: Int, height: Int, marginX: CGFloat, marginY: CGFloat) -> CGRect {
         let w = CGFloat(width), h = CGFloat(height)
         var rect = CGRect(x: box.minX * w, y: (1 - box.maxY) * h, width: box.width * w, height: box.height * h)
-        rect = rect.insetBy(dx: -rect.width * 0.25, dy: -rect.height * 0.25)
+        rect = rect.insetBy(dx: -rect.width * marginX, dy: -rect.height * marginY)
         return rect.intersection(CGRect(x: 0, y: 0, width: w, height: h)).integral
     }
 }

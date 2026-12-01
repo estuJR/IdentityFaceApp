@@ -402,6 +402,7 @@ final class AppStore {
     func setFace(for personID: UUID, prints: [Data], thumbnail: Data?) {
         guard let i = data.people.firstIndex(where: { $0.id == personID }), !prints.isEmpty else { return }
         data.people[i].featurePrints = prints
+        data.people[i].printVersion = FaceCore.printVersion
         if let thumbnail { data.people[i].thumbnail = thumbnail }
         flash(macOnline && !mac.isSimulated ? "Rostro de \(data.people[i].name) guardado y enviado a la Mac." : "Rostro de \(data.people[i].name) guardado.")
     }
@@ -411,7 +412,7 @@ final class AppStore {
         let palettes: [Palette] = [.green, .orange, .cyan, .pink, .amber]
         data.people.append(Person(name: name, relation: relation, role: .family,
                                   palette: palettes[family.count % palettes.count],
-                                  thumbnail: thumbnail, featurePrints: prints))
+                                  thumbnail: thumbnail, featurePrints: prints, printVersion: FaceCore.printVersion))
         flash("\(name) ahora puede entrar a tu Mac.")
     }
 

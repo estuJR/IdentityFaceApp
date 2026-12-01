@@ -72,6 +72,12 @@ struct FaceProfile: Codable, Identifiable, Hashable {
     var canEnter: Bool
     /// Huellas de Vision (VNFeaturePrintObservation archivadas).
     var featurePrints: [Data]
+    /// Con qué versión del análisis se hicieron las huellas (nil = versión 1).
+    /// Huellas de versiones distintas no se pueden comparar entre sí.
+    var printVersion: Int? = nil
+
+    /// Tiene huellas de la versión actual.
+    var hasCurrentPrints: Bool { !featurePrints.isEmpty && (printVersion ?? 1) == FaceCore.printVersion }
 }
 
 /// Rostros que mandó un iPhone en particular.

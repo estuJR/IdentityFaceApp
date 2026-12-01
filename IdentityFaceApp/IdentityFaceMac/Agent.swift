@@ -30,6 +30,22 @@ final class Agent {
     private(set) var faceSources: [FaceSource] = []
     /// Todos los rostros de todos los iPhones vinculados.
     var profiles: [FaceProfile] { faceSources.flatMap(\.profiles) }
+    /// Huellas que la Mac aprendió con su propia cámara (por id de persona).
+    private(set) var learnedPrints: [UUID: [Data]] = [:]
+    /// Huellas de personas que el dueño rechazó: si alguien se parece más a ellas que al dueño, no entra.
+    private(set) var rejectedPrints: [Data] = []
+    private var lastLearned: [UUID: Date] = [:]
+    /// Huella del intruso pendiente (para recordarla si el dueño lo rechaza).
+    private var pendingPrint: Data?
+
+    /// Perfiles con lo aprendido en esta Mac incluido.
+    private var matchingProfiles: [FaceProfile] {
+        profiles.map { p in
+            var p = p
+            if p.hasCurrentPrints { p.featurePrints += learnedPrints[p.id] ?? [] }
+            return p
+        }
+    }
     private(set) var threshold: Double = Double(FaceCore.defaultThreshold)
     private(set) var status: MacStatus = .protected
     private(set) var lockedParts: Set<MacPart> = []
@@ -75,8 +91,11 @@ final class Agent {
     private var intrudersFolder: URL { folder.appending(path: "Intrusos") }
 
     var ownerName: String { profiles.first { $0.role == .owner }?.name ?? "el dueño" }
-    var ownerHasFace: Bool { profiles.contains { $0.role == .owner && !$0.featurePrints.isEmpty } }
-    var peopleWithFaces: Int { profiles.filter { !$0.featurePrints.isEmpty }.count }
+    var ownerHasFace: Bool { profiles.contains { $0.role == .owner && $0.hasCurrentPrints } }
+    var peopleWithFaces: Int { profiles.filter { $0.hasCurrentPrints }.count }
+    /// Hay rostros guardados con la versión vieja del análisis (hay que volver a escanear en el iPhone).
+    var needsRescan: Bool { profiles.contains { !$0.featurePrints.isEmpty && !$0.hasCurrentPrints } }
+    var learnedCount: Int { learnedPrints.values.reduce(0) { $0 + $1.count } }
 
     private init() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "IdentityFaceMac")
@@ -152,24 +171,19 @@ final class Agent {
 
         do {
             let image = try await camera.capture()
-            let profiles = self.profiles
-            let threshold = Float(self.threshold)
-            let result: (profile: FaceProfile?, distance: Float, photo: CGImage)
+            let result: Recognition
             do {
-                result = try await Task.detached {
-                    let sample = try FaceCore.analyze(image, allowMultiple: true)
-                    let match = FaceCore.bestMatch(for: sample.featurePrint, among: profiles, threshold: threshold)
-                    return (match.profile, match.distance, image)
-                }.value
+                result = try await recognize(image)
             } catch FaceAnalyzerError.noFace {
-                intruder(photo: image, note: "No se vio ningún rostro frente a la cámara.")
+                intruder(photo: image, print: nil, note: "No se vio ningún rostro frente a la cámara.")
                 return
             }
 
             if let person = result.profile {
+                learn(result)
                 welcome(person, distance: result.distance)
             } else {
-                intruder(photo: result.photo, note: String(format: "El rostro no coincide (distancia %.2f).", result.distance))
+                intruder(photo: image, print: result.print, note: String(format: "El rostro no coincide (distancia %.2f).", result.distance))
             }
         } catch CameraError.denied {
             // Sin permiso de cámara no se puede verificar: se avisa pero no se bloquea.
@@ -201,7 +215,46 @@ final class Agent {
         }
     }
 
-    private func intruder(photo: CGImage?, note: String) {
+    struct Recognition {
+        let profile: FaceProfile?
+        let distance: Float
+        let print: Data
+    }
+
+    /// Analiza una foto de la cámara contra los rostros (incluido lo aprendido y los rechazados).
+    func recognize(_ image: CGImage) async throws -> Recognition {
+        let profiles = matchingProfiles
+        let rejected = rejectedPrints
+        let threshold = Float(self.threshold)
+        return try await Task.detached {
+            let sample = try FaceCore.analyze(image, allowMultiple: true)
+            let match = FaceCore.bestMatch(for: sample.featurePrint, among: profiles, threshold: threshold, rejected: rejected)
+            return Recognition(profile: match.profile, distance: match.distance, print: sample.featurePrint)
+        }.value
+    }
+
+    /// Cuando te reconoce con mucha seguridad, guarda esa huella (tomada con la cámara de ESTA Mac)
+    /// para reconocerte mejor con su luz. Máximo una cada 30 min y 10 por persona.
+    private func learn(_ result: Recognition) {
+        guard let person = result.profile, result.distance <= Float(threshold) * 0.75 else { return }
+        if let last = lastLearned[person.id], Date().timeIntervalSince(last) < 1800 { return }
+        lastLearned[person.id] = .now
+        var prints = learnedPrints[person.id] ?? []
+        prints.append(result.print)
+        learnedPrints[person.id] = Array(prints.suffix(10))
+        saveFaces()
+    }
+
+    /// Borra lo aprendido y los rostros rechazados.
+    func resetLearning() {
+        learnedPrints = [:]
+        rejectedPrints = []
+        lastLearned = [:]
+        saveFaces()
+    }
+
+    private func intruder(photo: CGImage?, print: Data?, note: String) {
+        pendingPrint = print
         let small = photo.map { FaceCore.resized($0, maxSide: 720) }
         let jpeg = small.flatMap { FaceCore.jpeg($0, quality: 0.75) }
         let report = LoginReport(id: UUID(), date: .now, photoJPEG: jpeg, note: note, lockedMac: true)
@@ -248,15 +301,11 @@ final class Agent {
         lockScreenNote = "Mirando a la cámara…"
         do {
             let image = try await camera.capture()
-            let profiles = self.profiles
-            let threshold = Float(self.threshold)
-            let match = try await Task.detached {
-                let sample = try FaceCore.analyze(image, allowMultiple: true)
-                return FaceCore.bestMatch(for: sample.featurePrint, among: profiles, threshold: threshold)
-            }.value
+            let match = try await recognize(image)
             if let person = match.profile {
                 if let pendingEvent { trashPhoto(of: pendingEvent.id) }
                 unlock(note: nil)
+                learn(match)
                 welcome(person, distance: match.distance)
             } else {
                 lockScreenNote = "No te reconocí. Pide que te acepten desde el iPhone."
@@ -285,6 +334,7 @@ final class Agent {
         lock.apply(parts: lockedParts)
         lockReason = nil
         pendingEvent = nil
+        pendingPrint = nil
         status = .protected
         if let note { lastCheck = note }
         sendStatus()
@@ -383,12 +433,7 @@ final class Agent {
                 do {
                     let image = try await camera.capture()
                     let jpeg = FaceCore.jpeg(FaceCore.resized(image, maxSide: 900), quality: 0.75)
-                    let profiles = self.profiles
-                    let threshold = Float(self.threshold)
-                    let name = await Task.detached { () -> String? in
-                        guard let sample = try? FaceCore.analyze(image, allowMultiple: true) else { return nil }
-                        return FaceCore.bestMatch(for: sample.featurePrint, among: profiles, threshold: threshold).profile?.name
-                    }.value
+                    let name = (try? await recognize(image))?.profile?.name
                     channel.send(.photo(requestID: requestID, jpeg: jpeg, personName: name, error: nil))
                 } catch {
                     channel.send(.photo(requestID: requestID, jpeg: nil, personName: nil, error: error.localizedDescription))
@@ -404,7 +449,12 @@ final class Agent {
                 trashPhoto(of: eventID)
                 unlock(note: "Persona aceptada desde el iPhone · \(Self.clock(.now))")
             } else {
-                // Sigue bloqueada; la foto se queda guardada.
+                // Sigue bloqueada; la foto se queda guardada y su cara se recuerda como rechazada.
+                if let pendingPrint {
+                    rejectedPrints = Array((rejectedPrints + [pendingPrint]).suffix(30))
+                    saveFaces()
+                }
+                pendingPrint = nil
                 pendingEvent = nil
                 lockScreenNote = "\(ownerName) rechazó el acceso desde su iPhone."
                 sendStatus()
@@ -474,14 +524,10 @@ final class Agent {
         defer { isTesting = false }
         do {
             let image = try await camera.capture()
-            let profiles = self.profiles
             let threshold = Float(self.threshold)
             let preview = NSImage(cgImage: FaceCore.resized(image, maxSide: 400), size: .zero)
             do {
-                let match = try await Task.detached {
-                    let sample = try FaceCore.analyze(image, allowMultiple: true)
-                    return FaceCore.bestMatch(for: sample.featurePrint, among: profiles, threshold: threshold)
-                }.value
+                let match = try await recognize(image)
                 if let p = match.profile {
                     testResult = TestResult(text: String(format: "Te reconoció: %@ (distancia %.2f)", p.name, match.distance), ok: true, photo: preview)
                 } else if match.distance.isFinite {
@@ -537,6 +583,8 @@ final class Agent {
 
     private struct SavedFaces: Codable {
         var sources: [FaceSource]?
+        var learned: [String: [Data]]?
+        var rejected: [Data]?
         /// Formato viejo: una sola lista para todos los iPhones.
         var profiles: [FaceProfile]?
         var threshold: Double
@@ -551,10 +599,16 @@ final class Agent {
             faceSources = [FaceSource(deviceID: "anterior", deviceName: "iPhone (antes de esta versión)", profiles: old, updatedAt: .distantPast)]
         }
         threshold = saved.threshold
+        learnedPrints = Dictionary(uniqueKeysWithValues: (saved.learned ?? [:]).compactMap { key, value in
+            UUID(uuidString: key).map { ($0, value) }
+        })
+        rejectedPrints = saved.rejected ?? []
     }
 
     private func saveFaces() {
-        guard let raw = try? JSONEncoder().encode(SavedFaces(sources: faceSources, profiles: nil, threshold: threshold)) else { return }
+        let learned = Dictionary(uniqueKeysWithValues: learnedPrints.map { ($0.key.uuidString, $0.value) })
+        guard let raw = try? JSONEncoder().encode(SavedFaces(sources: faceSources, learned: learned, rejected: rejectedPrints,
+                                                             profiles: nil, threshold: threshold)) else { return }
         try? raw.write(to: facesURL, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: facesURL.path)
     }

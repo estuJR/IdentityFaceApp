@@ -245,6 +245,46 @@ final class Agent {
         saveFaces()
     }
 
+    /// Entrena el rostro del dueño con la cámara de esta Mac (5 fotos).
+    /// Pide el código del iPhone para que nadie más pueda entrenar su propia cara.
+    func trainOwner(code: String, progress: @escaping (String) -> Void) async -> (ok: Bool, message: String) {
+        if let until = codeLockedUntil, until > .now {
+            return (false, "Demasiados intentos. Espera \(Int(until.timeIntervalSinceNow.rounded(.up))) segundos.")
+        }
+        guard OfflineCode.verify(code, pairingKey: pairing.key) else {
+            failedCodeAttempts += 1
+            if failedCodeAttempts >= 5 { codeLockedUntil = Date().addingTimeInterval(60) }
+            return (false, "Código incorrecto.")
+        }
+        failedCodeAttempts = 0
+        guard let owner = profiles.first(where: { $0.role == .owner && $0.hasCurrentPrints }) else {
+            return (false, "Primero escanea tu rostro en el iPhone con la versión nueva.")
+        }
+        var prints: [Data] = []
+        for i in 1...5 {
+            progress("Foto \(i) de 5… mira a la cámara y mueve un poco la cabeza.")
+            do {
+                let image = try await camera.capture()
+                let sample = try await Task.detached { try FaceCore.analyze(image, allowMultiple: true) }.value
+                prints.append(sample.featurePrint)
+            } catch {
+                progress("No se vio bien tu cara en la foto \(i). Sigue mirando a la cámara.")
+            }
+            try? await Task.sleep(for: .seconds(0.8))
+        }
+        guard prints.count >= 3 else { return (false, "Solo salieron \(prints.count) fotos con tu cara. Ponte con buena luz y vuelve a intentar.") }
+        learnedPrints[owner.id] = Array(((learnedPrints[owner.id] ?? []) + prints).suffix(10))
+        lastCheck = "Rostro de \(owner.name) entrenado con esta cámara · \(Self.clock(.now))"
+        saveFaces()
+        sendStatus()
+        return (true, "Listo: se guardaron \(prints.count) fotos de \(owner.name) con esta cámara. Ahora toca Probar reconocimiento.")
+    }
+
+    /// Nombres con rostro de la versión vieja (hay que volver a escanearlos en el iPhone).
+    var namesNeedingRescan: [String] {
+        profiles.filter { !$0.featurePrints.isEmpty && !$0.hasCurrentPrints }.map(\.name)
+    }
+
     /// Borra lo aprendido y los rostros rechazados.
     func resetLearning() {
         learnedPrints = [:]
@@ -572,6 +612,9 @@ final class Agent {
             sources.append(FaceSource(deviceID: deviceID, deviceName: deviceName, profiles: incoming, updatedAt: .now))
         }
         faceSources = sources.sorted { $0.updatedAt < $1.updatedAt }
+        if ownerHasFace && lastCheck.hasPrefix("Sin verificar") {
+            lastCheck = "Lista para verificar a quien entre."
+        }
     }
 
     /// Borra de la Mac los rostros que mandó un iPhone.

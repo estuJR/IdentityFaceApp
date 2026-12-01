@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(Agent.self) private var agent
     @State private var confirmReset = false
     @State private var forgetting: FaceSource?
+    @State private var showTraining = false
     @State private var copied = false
     @State private var cameraAllowed = CameraCapture.isAuthorized
     @State private var accessibilityAllowed = LockController.accessibilityAllowed
@@ -74,8 +75,12 @@ struct SettingsView: View {
                         Button("Olvidar") { forgetting = source }
                     }
                 }
-                if agent.needsRescan {
-                    Text("Mejoramos el reconocimiento: vuelve a escanear los rostros en el iPhone (Face ID → tu nombre → Volver a escanear). Mientras tanto la Mac no bloquea a nadie.")
+                if !agent.ownerHasFace && agent.needsRescan {
+                    Text("Mejoramos el reconocimiento: vuelve a escanear tu rostro en el iPhone (Face ID → tu nombre → Volver a escanear). Mientras tanto la Mac no bloquea a nadie.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else if agent.needsRescan {
+                    Text("Falta volver a escanear en el iPhone: \(agent.namesNeedingRescan.joined(separator: ", ")). Hasta entonces no los reconoce.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 } else if !agent.ownerHasFace {
@@ -84,6 +89,10 @@ struct SettingsView: View {
                         .foregroundStyle(.orange)
                 }
                 LabeledContent("Aprendido con esta cámara", value: "\(agent.learnedCount) huellas")
+                Button("Entrenar mi rostro con esta cámara…") { showTraining = true }
+                    .disabled(!agent.ownerHasFace)
+                Text("La cámara de la Mac ve distinto que la del iPhone. Entrenar con ella hace que te reconozca mejor sin bajar la seguridad.")
+                    .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Rostros rechazados", value: "\(agent.rejectedPrints.count)")
                 if agent.learnedCount > 0 || !agent.rejectedPrints.isEmpty {
                     Button("Borrar lo aprendido y los rechazados") { agent.resetLearning() }
@@ -142,6 +151,7 @@ struct SettingsView: View {
             cameraAllowed = CameraCapture.isAuthorized
             accessibilityAllowed = LockController.accessibilityAllowed
         }
+        .sheet(isPresented: $showTraining) { TrainingSheet().environment(agent) }
         .confirmationDialog("¿Crear un código nuevo? El iPhone tendrá que escanearlo otra vez.", isPresented: $confirmReset) {
             Button("Crear código nuevo", role: .destructive) { agent.resetPairing() }
         }
@@ -153,6 +163,58 @@ struct SettingsView: View {
                 forgetting = nil
             }
         }
+    }
+}
+
+/// Entrenar el rostro del dueño con la cámara de la Mac (pide el código del iPhone).
+private struct TrainingSheet: View {
+    @Environment(Agent.self) private var agent
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var working = false
+    @State private var status: String?
+    @State private var done = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Entrenar tu rostro con esta cámara").font(.title3.bold())
+            Text("Para que nadie más pueda entrenar su cara, escribe el código de 6 números de tu iPhone (FaceApp → Bloquear → Código para desbloquear). Luego mira a la cámara: se toman 5 fotos.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("000000", text: $code)
+                .font(.system(size: 24, weight: .semibold, design: .monospaced))
+                .frame(width: 160)
+                .disabled(working || done)
+                .onChange(of: code) { _, new in
+                    let digits = String(new.filter(\.isNumber).prefix(6))
+                    if digits != new { code = digits }
+                }
+            if let status {
+                Text(status).font(.callout).foregroundStyle(done ? .green : .orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button(done ? "Listo" : "Cancelar") { dismiss() }
+                if !done {
+                    Button(working ? "Tomando fotos…" : "Entrenar") {
+                        working = true
+                        Task {
+                            let result = await agent.trainOwner(code: code) { text in status = text }
+                            status = result.message
+                            done = result.ok
+                            working = false
+                            if !result.ok { code = "" }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(code.count != 6 || working)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
     }
 }
 

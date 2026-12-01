@@ -12,7 +12,7 @@
   },
   "files": [
     { "kind": "folder", "path": "IdentityFaceApp", "target-membership": [ "IdentityFaceApp" ] },
-    { "kind": "folder", "path": "Shared", "target-membership": [ "IdentityFaceApp", "IdentityFaceMac", "FaceAppNotification" ] },
+    { "kind": "folder", "path": "Shared", "target-membership": [ "FaceAppNotification", "IdentityFaceApp", "IdentityFaceMac" ] },
     { "kind": "folder", "path": "IdentityFaceMac", "target-membership": [ "IdentityFaceMac" ] },
     { "kind": "folder", "path": "FaceAppNotification", "target-membership": [ "FaceAppNotification" ] },
     {
@@ -42,14 +42,21 @@
       "id": "000000000000000100000000",
       "product": "Products/IdentityFaceApp.app",
       "product-type": "application",
-      "dependencies": [ "FaceAppNotification" ],
+      "dependencies": [
+        "FaceAppNotification",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
-        { "kind": "copy", "name": "Embed Extensions", "relative-path": "$(BUILT_PRODUCTS_DIR)/$(PLUGINS_FOLDER_PATH)" },
+        {
+          "kind": "copy",
+          "name": "Embed Extensions",
+          "relative-path": "$(BUILT_PRODUCTS_DIR)/$(PLUGINS_FOLDER_PATH)",
+        },
       ],
       "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_ENTITLEMENTS": "Config/IdentityFaceApp.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
@@ -59,11 +66,10 @@
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Config/iOS-Info.plist",
-        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "INFOPLIST_KEY_CFBundleDisplayName": "FaceApp",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Identity FaceApp usa la cámara para registrar los rostros de tu familia.",
-        "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Identity FaceApp busca tu Mac en la red Wi-Fi para protegerla.",
         "INFOPLIST_KEY_NSFaceIDUsageDescription": "FaceApp usa Face ID para mostrarte el código que desbloquea tu Mac.",
+        "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Identity FaceApp busca tu Mac en la red Wi-Fi para protegerla.",
         "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Identity FaceApp usa tus fotos para registrar rostros.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
@@ -102,6 +108,7 @@
         "resources",
       ],
       "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_ENTITLEMENTS": "Config/IdentityFaceMac.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "COMBINE_HIDPI_IMAGES": "YES",
@@ -112,7 +119,6 @@
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Config/Mac-Info.plist",
-        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "INFOPLIST_KEY_CFBundleDisplayName": "FaceApp Mac",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
         "INFOPLIST_KEY_LSUIElement": "YES",
@@ -149,7 +155,10 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Config/FaceAppNotification-Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "FaceApp",
-        "LD_RUNPATH_SEARCH_PATHS": "@executable_path/Frameworks @executable_path/../../Frameworks",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.javieralvizures.identityface.notification",
         "PRODUCT_NAME": "$(TARGET_NAME)",

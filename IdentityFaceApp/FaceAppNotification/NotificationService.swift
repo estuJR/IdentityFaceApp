@@ -3,7 +3,7 @@ import UserNotifications
 
 /// Extensión de notificaciones: antes de mostrar la alerta de iCloud, baja el registro de la Mac,
 /// lo descifra con la llave de vinculación y agrega la foto de quien está frente a la Mac.
-/// Si no hay foto (por ejemplo, la alerta de prueba), muestra el logo de la app.
+/// El logo de la app lo pone iOS a la izquierda, como en cualquier notificación.
 final class NotificationService: UNNotificationServiceExtension {
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var bestAttempt: UNMutableNotificationContent?
@@ -24,12 +24,9 @@ final class NotificationService: UNNotificationServiceExtension {
         }
     }
 
-    /// iOS da unos 30 segundos; si se acaban, se muestra lo que haya (al menos con el logo).
+    /// iOS da unos 30 segundos; si se acaban, se muestra la notificación como llegó.
     override func serviceExtensionTimeWillExpire() {
         task?.cancel()
-        if let bestAttempt, bestAttempt.attachments.isEmpty, let logo = Self.logoAttachment() {
-            bestAttempt.attachments = [logo]
-        }
         finish()
     }
 
@@ -57,10 +54,8 @@ final class NotificationService: UNNotificationServiceExtension {
             }
             if let jpeg = report.photoJPEG, let photo = attachment(jpeg: jpeg, id: report.id) {
                 content.attachments = [photo]
-                return
             }
         }
-        if let logo = logoAttachment() { content.attachments = [logo] }
     }
 
     @MainActor
@@ -79,18 +74,6 @@ final class NotificationService: UNNotificationServiceExtension {
         do {
             try jpeg.write(to: url)
             return try UNNotificationAttachment(identifier: "foto", url: url, options: nil)
-        } catch {
-            return nil
-        }
-    }
-
-    private static func logoAttachment() -> UNNotificationAttachment? {
-        guard let source = Bundle.main.url(forResource: "logo", withExtension: "png") else { return nil }
-        // Se copia porque iOS se queda con el archivo adjunto.
-        let url = FileManager.default.temporaryDirectory.appending(path: "logo-\(UUID().uuidString).png")
-        do {
-            try FileManager.default.copyItem(at: source, to: url)
-            return try UNNotificationAttachment(identifier: "logo", url: url, options: nil)
         } catch {
             return nil
         }

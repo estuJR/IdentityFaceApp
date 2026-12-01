@@ -125,6 +125,7 @@ final class AppStore {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appending(path: "identity-faceapp.json")
+        if !inMemory { Self.moveDataIfNeeded(fileURL: fileURL) }
 
         var loaded = AppData()
         if !inMemory, let raw = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(AppData.self, from: raw),
@@ -294,6 +295,38 @@ final class AppStore {
     private func perform(_ action: @escaping () async throws -> Void) {
         Task {
             do { try await action() } catch { flash(error.localizedDescription) }
+        }
+    }
+
+    // MARK: - Mudanza al identificador nuevo
+
+    /// La app cambió de identificador (com.javieralvizures.identityface → com.javieralvizures.faceapp)
+    /// para que iOS deje de mostrar el ícono en blanco que guardó en caché. La app vieja deja una copia
+    /// de sus datos en una carpeta compartida y la nueva la toma la primera vez que abre.
+    static let oldBundleID = "com.javieralvizures.identityface"
+    private static let sharedGroup = "group.com.javieralvizures.faceapp"
+    private static let deviceIDKey = "faceapp-device-id"
+
+    private static func moveDataIfNeeded(fileURL: URL) {
+        let fm = FileManager.default
+        guard let group = fm.containerURL(forSecurityApplicationGroupIdentifier: sharedGroup) else { return }
+        let folder = group.appending(path: "Library/Mudanza")
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let dataCopy = folder.appending(path: "mudanza.json")
+        let deviceCopy = folder.appending(path: "mudanza-device-id.txt")
+        if Bundle.main.bundleIdentifier == oldBundleID {
+            // App vieja: deja (o actualiza) la copia cada vez que abre.
+            if let raw = try? Data(contentsOf: fileURL) {
+                try? raw.write(to: dataCopy, options: [.atomic, .completeFileProtection])
+            }
+            try? Data(NetworkMacConnection.deviceID.utf8).write(to: deviceCopy, options: .atomic)
+        } else if !fm.fileExists(atPath: fileURL.path), let raw = try? Data(contentsOf: dataCopy) {
+            // App nueva, primera vez: toma los datos y el id del iPhone (así la Mac reconoce sus rostros).
+            try? raw.write(to: fileURL, options: [.atomic, .completeFileProtection])
+            if let id = try? String(contentsOf: deviceCopy, encoding: .utf8), !id.isEmpty {
+                UserDefaults.standard.set(id, forKey: deviceIDKey)
+            }
+            try? fm.removeItem(at: dataCopy)
         }
     }
 

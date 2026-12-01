@@ -61,12 +61,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                 content.attachments = [attachment]
             }
         }
-        Task { [center] in
-            // Con el logo de FaceApp a la izquierda, igual que las alertas por iCloud.
-            let branded = await NotificationBranding.branded(content)
-            let request = UNNotificationRequest(identifier: "intruder-\(photoID.uuidString)", content: branded, trigger: nil)
-            try? await center.add(request)
-        }
+        let request = UNNotificationRequest(identifier: "intruder-\(photoID.uuidString)", content: content, trigger: nil)
+        center.add(request)
     }
 
     /// Programa un aviso mensual 3 días antes del día de pago de cada suscripción.

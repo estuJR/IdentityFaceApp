@@ -45,7 +45,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         return nil
     }
 
-    func notifyIntruder(photoID: UUID, macName: String) {
+    func notifyIntruder(photoID: UUID, macName: String, photo: Data? = nil) {
         let content = UNMutableNotificationContent()
         content.title = "Alguien entró a tu Mac"
         content.body = "El rostro no coincide con Dueño ni Familia. \(macName) quedó bloqueada. Toca para decidir."
@@ -53,6 +53,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = Self.intruderCategory
         content.userInfo = [Self.photoKey: photoID.uuidString]
         content.interruptionLevel = .timeSensitive
+        if let photo {
+            // La foto se ve en la notificación (iOS necesita un archivo).
+            let url = FileManager.default.temporaryDirectory.appending(path: "intruso-\(photoID.uuidString).jpg")
+            if (try? photo.write(to: url)) != nil,
+               let attachment = try? UNNotificationAttachment(identifier: "foto", url: url, options: nil) {
+                content.attachments = [attachment]
+            }
+        }
         let request = UNNotificationRequest(identifier: "intruder-\(photoID.uuidString)", content: content, trigger: nil)
         center.add(request)
     }
@@ -79,31 +87,43 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - UNUserNotificationCenterDelegate
 
+    // Versiones con "completionHandler" (no async): la versión async llama al sistema fuera del hilo
+    // principal y la app se cerraba al tocar la notificación.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        let userInfo = notification.request.content.userInfo
-        if userInfo["ck"] != nil {
-            // Push de iCloud con la app abierta: la app muestra su propio aviso al leer el evento.
-            await MainActor.run { self.onRemotePush?() }
-            return []
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let isCloudPush = notification.request.content.userInfo["ck"] != nil
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if isCloudPush {
+                    // Push de iCloud con la app abierta: la app muestra su propio aviso al leer el evento.
+                    self.onRemotePush?()
+                    completionHandler([])
+                } else {
+                    completionHandler([.banner, .sound, .list])
+                }
+            }
         }
-        return [.banner, .sound, .list]
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let action = response.actionIdentifier
         let eventID = Self.eventID(from: response.notification.request.content.userInfo)
-        await MainActor.run {
-            guard let id = eventID else { self.onOpenAlert?(); return }
-            switch action {
-            case Self.acceptAction: self.onDecision?(id, true)
-            case Self.rejectAction: self.onDecision?(id, false)
-            default: self.onOpenAlert?()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                defer { completionHandler() }
+                guard let id = eventID else { self.onOpenAlert?(); return }
+                switch action {
+                case Self.acceptAction: self.onDecision?(id, true)
+                case Self.rejectAction: self.onDecision?(id, false)
+                default: self.onOpenAlert?()
+                }
             }
         }
     }

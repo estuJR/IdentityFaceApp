@@ -81,6 +81,18 @@ final class CloudChannel {
         await cleanupOldSent()
     }
 
+    /// Lee y descifra un solo mensaje (lo usa la extensión de notificaciones para mostrar la foto).
+    func fetchMessage(recordName: String) async throws -> LinkMessage? {
+        let id = CKRecord.ID(recordName: recordName, zoneID: CloudRelay.zoneID)
+        let record = try await database.record(for: id)
+        guard let data = record["payload"] as? Data,
+              let envelope = open(data),
+              envelope.macID == pairing.macID,
+              Date().timeIntervalSince(envelope.sentAt) < maxAge
+        else { return nil }
+        return envelope.message
+    }
+
     /// Mensajes nuevos desde la última vez (descifrados y de esta Mac).
     func fetchNew() async throws -> [(id: UUID, message: LinkMessage)] {
         guard !fetching else { return [] }
@@ -131,6 +143,8 @@ final class CloudChannel {
         info.soundName = "default"
         info.category = category
         info.shouldSendContentAvailable = true
+        // Deja que la extensión de notificaciones agregue la foto antes de mostrarla.
+        info.shouldSendMutableContent = true
         subscription.notificationInfo = info
         do {
             _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
@@ -186,4 +200,9 @@ final class CloudChannel {
 extension CKQueryNotification {
     /// Id del evento (el nombre del registro es el UUID del intruso).
     var faceAppEventID: UUID? { recordID.flatMap { UUID(uuidString: $0.recordName) } }
+}
+
+extension PairingInfo {
+    /// Cuenta del Llavero donde el iPhone guarda la vinculación (la lee también la extensión de notificaciones).
+    static let keychainAccount = "mac-pairing"
 }

@@ -106,7 +106,7 @@ final class AppStore {
 
     private(set) var mac: MacConnection
     private var lastSynced: ([FaceProfile], Double)?
-    private static let pairingAccount = "mac-pairing"
+    private static let pairingAccount = PairingInfo.keychainAccount
     private let fileURL: URL
     private let inMemory: Bool
     private var toastTask: Task<Void, Never>?
@@ -115,6 +115,8 @@ final class AppStore {
         if let mac {
             self.mac = mac
         } else if !inMemory, let pairing = Keychain.loadCodable(PairingInfo.self, account: Self.pairingAccount) {
+            // Se vuelve a guardar para que quede en el llavero compartido con la extensión de notificaciones.
+            Keychain.saveCodable(pairing, account: Self.pairingAccount)
             self.mac = NetworkMacConnection(pairing: pairing)
         } else {
             self.mac = SimulatedMacConnection()
@@ -268,7 +270,7 @@ final class AppStore {
                 data.entries.insert(LoginEntry(date: report.date, title: "Rostro desconocido", kind: .pending, photoID: report.id), at: 0)
                 showBanner = true
                 if !fromCloud {
-                    NotificationService.shared.notifyIntruder(photoID: report.id, macName: data.macName)
+                    NotificationService.shared.notifyIntruder(photoID: report.id, macName: data.macName, photo: report.photoJPEG)
                 }
             } else if let note = report.note {
                 flash(note)
@@ -472,7 +474,7 @@ final class AppStore {
             data.macStatus = .locked
             data.entries.insert(LoginEntry(date: .now, title: "Rostro desconocido", kind: .pending, photoID: photo.id), at: 0)
             showBanner = true
-            NotificationService.shared.notifyIntruder(photoID: photo.id, macName: data.macName)
+            NotificationService.shared.notifyIntruder(photoID: photo.id, macName: data.macName, photo: imageData)
         }
     }
 

@@ -76,7 +76,7 @@ Solo en las compilaciones **Debug** (las que se corren desde Xcode), **Cmd + Opc
 
 - Por la **red Wi-Fi local**: la Mac se anuncia con Bonjour (`_identityface._tcp`) y el iPhone la busca. No hacen falta cuentas ni servidores.
 - Se vinculan con un **código QR** que trae una llave secreta de 32 bytes. Cada mensaje va cifrado con **ChaCha20-Poly1305** (CryptoKit), y lleva el reto de la conexión y un contador para que nadie pueda repetir mensajes viejos. Si alguien en la red no tiene la llave, la conexión se corta.
-- **Fuera de casa: iCloud (CloudKit).** Cuando la Mac detecta a un intruso, guarda el aviso cifrado en la base de datos privada de tu iCloud y iCloud manda una **notificación push** al iPhone (con Aceptar / Rechazar), aunque la app esté cerrada. Las órdenes del iPhone (aceptar, rechazar, bloquear, mensajes) viajan igual y la Mac las lee cada pocos segundos. Todo va cifrado con la misma llave del código QR.
+- **Fuera de casa: iCloud (CloudKit).** Cuando la Mac detecta a un intruso, guarda el aviso cifrado en la base de datos privada de tu iCloud y iCloud manda una **notificación push** al iPhone (con Aceptar / Rechazar), aunque la app esté cerrada. Las órdenes del iPhone (aceptar, rechazar, bloquear, mensajes) viajan igual y la Mac las lee cada pocos segundos. Todo va cifrado con la misma llave del código QR. La extensión **FaceAppNotification** descifra el aviso antes de mostrarlo y pone la **foto de quien está frente a la Mac** dentro de la notificación (si no hay foto, muestra el logo). Tocar la notificación abre la app en la alerta.
 - Requisito: el iPhone y la Mac deben usar **la misma cuenta de iCloud**. En la Mac, "Probar alerta en el iPhone" manda una alerta de prueba sin bloquear nada.
 
 ## Pagos que se restan solos (Bank)
@@ -119,6 +119,9 @@ IdentityFaceApp/                     App del iPhone
 │   ├── NotificationService.swift    Alerta de intruso con Aceptar/Rechazar y recordatorios de pago
 │   └── Formatters.swift             Quetzales y fechas en español
 └── Views/                           Home, FaceID, Days, Bank, Mac y componentes
+
+FaceAppNotification/                 Extensión de notificaciones del iPhone
+└── NotificationService.swift        Baja el aviso de iCloud, lo descifra y pone la foto en la notificación
 ```
 
 - La app empieza vacía: solo existe el dueño, sin fotos. Los rostros, fotos, entradas y movimientos que agregues se guardan en `Application Support/identity-faceapp.json` dentro del iPhone, con cifrado de iOS (`completeFileProtection`). No se sube nada a internet.
